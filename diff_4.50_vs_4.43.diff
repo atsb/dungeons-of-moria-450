@@ -1,0 +1,2125 @@
+--- a/moria.pas
++++ b/moria.pas
+@@ -1,4 +1,4 @@
+-{ Moria Version M4.40	COPYRIGHT (c) Robert Alan Koeneke						}
++{ Moria Version 4.50	COPYRIGHT (c) Robert Alan Koeneke						}
+ {			Public Domain																								}
+ {																																	}
+ {	I lovingly dedicate this game to hackers and adventurers				}
+--- a/termdef.pas
++++ b/termdef.pas
+@@ -15,25 +15,12 @@
+ 		len_add		: ^integer;
+ 		end_item	: integer;
+ 	end;
+-  const
+-	tt$m_eightbit = 32768;
+-	tt2$m_ansicrt = 16777216;
+-	tt2$m_deccrt2 = 1073741824;
+-	dvi$_devtype = 6;
+-	dvi$_devdepend = 10;
+-	dvi$_devdepend2 = 28;
+   var
+ 	dvi_buff	: dvi_type;
+ 	i1		: integer;
+ 	tmp_str		: varying[10] of char;
+ 	tmp		: char;
+ 	escape		: char;
+-	csi		: char;
+-	devdepend	: integer;
+-	devdepend2	: integer;
+-	term_code	: integer;
+-	ansi_crt,
+-	eightbit	: boolean;
+   [external(SYS$GETDVI)] function get_dvi	(
+ 		 efn		: integer := %immed 0;
+ 		 chan		: integer := %immed 0;
+@@ -48,33 +35,15 @@
+ 
+   begin
+     escape := chr(27);
+-    csi := chr(155);
+     with dvi_buff do
+       begin
+ 	item_len  := 4;
+-	item_code := dvi$_devtype;
++	item_code := 6;
+ 	new(buff_add);
+ 	new(len_add);
+ 	end_item  := 0;
+       end;
+     get_dvi(terminal:='TT:',itmlst:=dvi_buff);
+-    term_code := dvi_buff.buff_add^;
+-    with dvi_buff do
+-	item_code := dvi$_devdepend;
+-    get_dvi(terminal:='TT:',itmlst:=dvi_buff);
+-    devdepend := dvi_buff.buff_add^;
+-    with dvi_buff do
+-	item_code := dvi$_devdepend2;
+-    get_dvi(terminal:='TT:',itmlst:=dvi_buff);
+-    devdepend2 := dvi_buff.buff_add^;
+-    	{ Determine the generic terminal type.				}
+-	{ set the following variables:					}
+-	{	ANSI_CRT true if TT2$M_ANSICRT is set			}
+-	{	EIGHTBIT true if TT$M_EIGHTBIT and TT2$M_DECCRT2 set	}
+-	if uand(devdepend2,tt2$m_ansicrt) <> 0 then	{ It's an ANSI crt }
+-		term_code := 96;			{ Force to VT100 type }
+-	eightbit := (uand(devdepend2,tt2$m_deccrt2) <> 0) and
+-		    (uand(devdepend,tt$m_eightbit) <> 0);
+ 	{ Add new terminals in this case statement.  The case number is	}
+ 	{ returned by SYS$GETVI.  Terminals are either row then col, or	}
+ 	{ col then row.							}
+@@ -86,7 +55,7 @@
+ 	{   CURLEN_L is CURLEN_R + CURLEN_C				}
+ 	{   CURSOR_R is the ROW cursor portion characters		}
+ 	{   CURSOR_C is the COL cursor portion characters		}
+-    case term_code of
++    case dvi_buff.buff_add^ of
+ 	17 :	{ ADM-3A (/FT2)			}
+ 		begin
+ 		  row_first := true;	{ Sequence is row,col	}
+@@ -187,29 +156,16 @@
+ 		{ of the same length					}
+ 		begin
+ 		  row_first := true;	{ Sequence is row,col	}
+-		  if eightbit then
+-			begin
+-			  cursor_erl := csi + 'K';
+-		  	  cursor_erp := csi + 'J';
+-		  	  curlen_r   := 3;
+-		  	  curlen_c   := 4;
+-		  	  cursor_l   := 7;
+-			end else
+-			begin
+-			  cursor_erl := escape + '[K';
+-			  cursor_erp := escape + '[J';
+-			  curlen_r   := 4;
+-			  curlen_c   := 4;
+-			  cursor_l   := 8;
+-			end;
++		  cursor_erl := escape + '[K';
++		  cursor_erp := escape + '[J';
++		  curlen_r   := 4;
++		  curlen_c   := 4;
++		  cursor_l   := 8;
+ 		  for i1 := 1 to 24 do
+ 		    begin
+ 		      writev(tmp_str,'00',i1:1);		{ Row chars}
+ 		      tmp_str := substr(tmp_str,length(tmp_str)-1,2);
+-		      if eightbit then
+-			  cursor_r[i1] := csi + tmp_str		{ Row part }
+-		      else
+-		          cursor_r[i1] := escape + '[' + tmp_str; { Row part }
++		      cursor_r[i1] := escape + '[' + tmp_str;	{ Row part }
+ 		    end;
+ 		  for i1 := 1 to 80 do
+ 		    begin
+@@ -225,7 +181,6 @@
+ 		  writeln('*** Terminals supported:');
+ 		  writeln('    VT52         Set Terminal/VT52');
+ 		  writeln('    VT100        Set Terminal/VT100');
+-		  writeln('    VT200	    Set Terminal/Device=VT2xx');
+ 		  writeln('    Teleray 10   Set Terminal/FT1');
+ 		  writeln('    ADM-3A       Set Terminal/FT2');
+ 		  writeln('    ADDS100      Set Terminal/FT3');
+--- a/include/constants.inc
++++ b/include/constants.inc
+@@ -9,17 +9,13 @@
+ 	{	cause errors.						}
+ 
+ 	{ Current version number of Moria				}
+-	cur_version   = 4.43;
+-	save_file_version = 4.4;
++	cur_version   = 4.50;
+ 	{ QIOW constants, see $IODEF in STARLET.MLB			}
+ 	IO$_WRITEVBLK = %B'0000000000110000';	{  48D, 0030H	}
+ 	IO$_TTYREADALL= %B'0000000000111010';	{  58D, 003AH	}
+-	IO$_SETMODE   = %B'0000000000100011';	{  35D, 0023H	}
+-	IO$_SENSEMODE = %B'0000000000100111';	{  39D, 0027H	}
+ 	IO$M_NOECHO   = %B'0000000001000000';	{  64D, 0040H	}
+ 	IO$M_NOWAIT   = %B'0000000010000000';	{ 128D, 0080H	}
+ 	IO$M_PURGE    = %B'0000100000000000';	{2048D, 0800H	}
+-	TT2$M_XON     = %B'0000000000100000';	{  32D, 0020H	}
+ 	IO$MOR_OUTPUT = IO$_WRITEVBLK;
+ 	IO$MOR_INPUT  = IO$_TTYREADALL + IO$M_NOECHO;
+ 	IO$MOR_DELAY  = IO$MOR_INPUT   + IO$M_NOWAIT;
+@@ -79,9 +75,9 @@
+ 
+ 	{ Treasure constants						}
+ 	inven_max     = 35;	{ Size of inventory array(Do not change)}
+-	max_obj_level = 40;	{ Maximum level of magic in dungeon	}
++	max_obj_level = 50;	{ Maximum level of magic in dungeon	}
+ 	obj_great     = 18;	{ 1/n Chance of item being a Great Item	}
+-	max_objects   = 332;	{ Number of objects for universe	}
++	max_objects   = 344;	{ Number of objects for universe	}
+ 	max_gold      = 18;	{ Number of different types of gold	}
+ 	max_talloc    = 225;	{ Max objects per level			}
+ 	treas_room_alloc = 7;	{ Amount of objects for rooms		}
+@@ -112,7 +108,7 @@
+ 	max_mon_mult	 =  75;	{ Maximum reproductions on a level	}
+ 	mon_mult_adj     =   7;	{ High value slows multiplication	}
+ 	mon_nasty	 =  50;	{ Dun_level/x chance of high level creat}
+-	min_malloc_level =  12;	{ Minimum number of monsters/level	}
++	min_malloc_level =  13;	{ Minimum number of monsters/level	}
+ 	min_malloc_td    =   4;	{ Number of people on town level (day)	}
+ 	min_malloc_tn    =   8;	{ Number of people on town level (night)}
+ 	win_mon_tot	 =   1;	{ Total number of "win" creatures	}
+@@ -142,18 +138,18 @@
+ 	player_food_faint= 200;	{ Character begins fainting		}
+ 	player_food_weak = 750;	{ Warn player that he is getting very low}
+ 	player_food_alert= 1500;{ Warn player that he is getting low	}
+-	player$regen_faint  = 0.002;	{ Regen factor when fainting	}
+-	player$regen_weak   = 0.004;	{ Regen factor when weak	}
+-	player$regen_normal = 0.006;	{ Regen factor when full	}
++	player$regen_faint  = 0.001;	{ Regen factor when fainting	}
++	player$regen_weak   = 0.002;	{ Regen factor when weak	}
++	player$regen_normal = 0.003;	{ Regen factor when full	}
+ 	player$regen_hpbase = 0.025;	{ Min amount hp regen		}
+-	player$regen_mnbase = 0.075;	{ Min amount mana regen		}
++	player$regen_mnbase = 0.010;	{ Min amount mana regen		}
+ 	player_weight_cap= 130;	{ 100*(1/10 pounds) per strength point	}
+ 	player_exit_pause= 5;	{ Pause time before player can re-roll	}
+ 
+ 	{ Base to hit constants						}
+ 	bth_lev_adj	= 3;	{ Adjust BTH per level			}
+ 	bth_plus_adj	= 3;	{ Adjust BTH per plus-to-hit		}
+-	bth_hit		= 12;	{ Automatic hit; 1/bth_hit		}
++	bth_hit		= 20;	{ Automatic hit; 1/bth_hit		}
+ 
+ 	{ Misc								}
+ 	null		= chr(0);
+--- a/include/create.inc
++++ b/include/create.inc
+@@ -263,7 +263,7 @@
+       i4 := 3;
+       i5 := 22;
+       clear(21,1);
+-      prt('Choose a class (<Escape>= another player, ? for Help):',21,3);
++      prt('Choose a class (? for Help):',21,3);
+       repeat
+ 	if (uand(race[i1].tclass,bit_array[i2]) <> 0) then
+ 	  begin
+@@ -280,7 +280,7 @@
+ 	i2 := i2 + 1;
+       until (i2 > max_class);
+       py.misc.pclass := 0;
+-      put_buffer('',21,58);
++      put_buffer('',21,31);
+       exit_flag := false;
+       repeat
+ 	inkey_flush(s);
+@@ -338,11 +338,6 @@
+ 	    moria_help('Character Classes');
+ 	    exit_flag := true;
+ 	    get_class := false;
+-	  end
+-	else if (ord(s) = 27) then
+-	  begin
+-	    exit_flag := true;
+-	    get_class := false;
+ 	  end;
+       until(exit_flag);
+     end;
+--- a/include/creature.inc
++++ b/include/creature.inc
+@@ -245,11 +245,6 @@
+ 		damstr			: dtype;
+ 		flag			: boolean;
+ 	  begin
+-	{ Cancel 'run' mode if attacking so the poor player		}
+-	{ Won't be forced to continue running in corridors	-RHM-	}
+-	    find_flag := false;
+-	{ Cancel 'SEARCH' mode too...				-RHM-	}
+-	    if search_flag then search_off;
+ 	    with m_list[monptr] do
+ 	    with c_list[mptr] do
+ 	      begin
+@@ -343,6 +338,8 @@
+ 				  flag := true;
+ {Eat light	   }  23 :	if (test_hit(0,level,0,pac+ptoac)) then
+ 				  flag := true;
++{Drain charges	   }  24 :	if (test_hit(10,level,0,pac+ptoac)) then
++				  flag := true;
+ 		      99 :	flag := true;
+ 	              otherwise ;
+ 	            end;
+@@ -621,6 +618,18 @@
+ 					msg_print('Your light dims...');
+ 				      end;
+ 				end;
++{Drain charges	  }	  24:	if (inven_ctr > 0) then
++				  begin
++				    i1 := randint(inven_ctr);
++				    with inventory[i1] do
++				      if (tval in [55,60,65]) then
++					if (p1 > 0) then
++					  begin
++					    hp := hp + 5*p1;
++					    p1 := 0;
++					    msg_print('Energy drains from your pack!');
++					  end;
++				  end;
+ 			  99:	;
+ 			  otherwise ;
+ 	            	end
+@@ -811,6 +820,7 @@
+ 		i1			: unsigned;
+ 		i2,i3,y,x		: integer;
+ 		chance,thrown_spell	: integer;
++		r1			: real;
+ 		spell_choice		: array [1..31] of integer;
+ 		cdesc,ddesc		: vtype;
+ 		flag			: boolean;
+@@ -973,6 +983,16 @@
+ 			  else
+ 			    py.flags.slow := randint(5) + 3;
+ 			end;			  
++{Drain Mana   } 17 :	if (trunc(py.misc.cmana) > 0) then
++			  begin
++			    msg_print(cdesc + 'draws psychic energy from you!');
++			    msg_print(cdesc + 'appears stronger...');
++			    r1 := randint(level);
++			    if (r1 > py.misc.cmana) then
++			      r1 := py.misc.cmana;
++			    py.misc.cmana := py.misc.cmana - r1;
++			    hp := hp + 5*trunc(r1);
++			  end;
+ {Breath Light } 20 :	begin
+ 			  cdesc := cdesc + 'breathes lightning.';
+ 			  msg_print(cdesc);
+--- a/include/files.inc
++++ b/include/files.inc
+@@ -121,9 +121,9 @@
+ 	    if (status(file1) = 0) then
+ 	      begin
+ 		rewrite(file1,error:=continue);
+-writeln(file1,'                         **********************');
+-writeln(file1,'                         **    Moria M',cur_version:4:2,'   **');
+-writeln(file1,'                         **********************');
++writeln(file1,'                         *********************');
++writeln(file1,'                         **    Moria ',cur_version:4:2,'   **');
++writeln(file1,'                         *********************');
+ writeln(file1,'                   COPYRIGHT (c) Robert Alan Koeneke');
+ writeln(file1,' ');
+ writeln(file1,'Programers : Robert Alan Koeneke / University of Oklahoma');
+@@ -560,8 +560,9 @@
+ {Lose Exp	}     19 : out_val := out_val + 'lose experience.';
+ {Aggravation	}     20 : out_val := out_val + 'aggravates monsters.';
+ {Disenchant	}     21 : out_val := out_val + 'disenchants objects.';
+-{Eats food	}     22 : out_val := out_val + 'eats food.';
+-{Eats light	}     23 : out_val := out_val + 'eats light source.';
++{Eats food	}     22 : out_val := out_val + 'eating food.';
++{Eats light	}     23 : out_val := out_val + 'eating light source.';
++{Absorb charges	}     24 : out_val := out_val + 'absorbing charges.';
+ { Special	}     99 : out_val := out_val + 'blank message.';
+ 	              otherwise out_val := out_val + '**Unknown value**';
+     end;
+--- a/include/io.inc
++++ b/include/io.inc
+@@ -224,51 +224,21 @@
+ 	%immed p6		: integer := %immed 0) : integer;
+ 	external;
+ 
+-	{ SET/SENSEMODE definition			-RHM-	}
+-  [asynchronous,external(SYS$QIOW)] function qiow_mode(
+-	%immed efn		: integer := %immed 1;
+-	%immed chan  		: integer;
+-	%immed func		: integer := %immed 0;
+-	%immed isob		: integer := %immed 0;
+-	%immed astadr		: integer := %immed 0;
+-	%immed astprm		: integer := %immed 0;
+-	%ref   mode_buffer	: [unsafe] array[l1..l2:integer]
+-					of unsigned := %immed 0;
+-	%immed buf_size		: integer := %immed 12;
+-	%immed p3		: integer := %immed 0;
+-	%immed p4		: integer := %immed 0;
+-	%immed p5		: integer := %immed 0;
+-	%immed p6		: integer := %immed 0) : integer;
+-	external;
+-
+ 	{ Gets single character from keyboard and returns		}
+ [psect(io$code)] procedure inkey(var getchar : char);
+     var
+-	term_char		: array [0..2] of unsigned;	{ -RHM- }
+ 	status			: integer;
+     begin
+       put_qio;			{ Dump IO buffer		}
+-	{ Do a SENSEMODE to get the characteristics	-RHM-}
+-      qiow_mode(chan:=channel,
+-		func:=IO$_SENSEMODE,
+-		mode_buffer:=term_char);
+-	{ Now, set the XON bit			-RHM-}
+-	term_char[2] := uor(term_char[2],tt2$m_xon);
+-	{ Do a setmode now -RHM-}
+-      qiow_mode(chan:=channel,
+-		func:=IO$_SETMODE,
+-		mode_buffer:=term_char);
++	{ Allow device driver to catch up			}
++	{ NOTE: Remove or comment out for VMS 4.0 or greater	}
++      set_time(bintime:=IO$BIN_PAUSE);
++      hibernate;
+ 	{ Now read				}
+       qiow_read(chan:=channel,
+ 		func:=IO$MOR_INPUT,
+ 		get_char:=getchar,
+ 		buff_len:=1	);
+-	{ Now, set the XON bit again...		-RHM-}
+-	term_char[2] := uor(term_char[2],tt2$m_xon);
+-	{ Do a setmode now -RHM-}
+-      qiow_mode(chan:=channel,
+-		func:=IO$_SETMODE,
+-		mode_buffer:=term_char);
+       msg_flag := false;
+     end;
+ 
+@@ -284,8 +254,8 @@
+       put_qio;			{ Dump the IO buffer		}
+ 	{ Allow device driver to catch up			}
+ 	{ NOTE: Remove or comment out for VMS 4.0 or greater	}
+-(*      set_time(bintime:=IO$BIN_PAUSE);
+-      hibernate;		*)
++      set_time(bintime:=IO$BIN_PAUSE);
++      hibernate;
+ 	{ Now read				}
+       getchar := null;		{ Blank out return character	}
+       qiow_read(chan:=channel,
+@@ -301,8 +271,8 @@
+     begin
+ 	{ Allow device driver to catch up			}
+ 	{ NOTE: Remove or comment out for VMS 4.0 or greater	}
+-(*      set_time(bintime:=IO$BIN_PAUSE);
+-      hibernate;		*)
++      set_time(bintime:=IO$BIN_PAUSE);
++      hibernate;
+ 	{ Now flush				}
+       qiow_read(chan:=channel,func:=IO$MOR_IPURGE);
+     end;
+@@ -593,21 +563,19 @@
+ 	  end
+ 	else
+ 	  get_jpi_path := jpirec.ptr_path^;
+-	  i1 := jpirec.ptr_pathlen^;
+       end;
+ 
+     begin
++      tmp_str := get_jpi_path;
++      i1 := 0;
+       flag := false;
+-      tmp_str := get_jpi_path;
+-	repeat
+-	    if tmp_str[i1] = ']' then flag := true;
+-	    if tmp_str[i1] = '>' then flag := true;	{ Also allow <>'s -RHM-}
+-	    i1 := i1 - 1;
+-	    if i1 <= 1 then flag := true;
+-	  until (flag);
+       image_path := '';
+-      for i2 := 1 to i1+1 do
+-	image_path := image_path + tmp_str[i2];
++      repeat
++	i1 := i1 + 1;
++	if (tmp_str[i1] = ']') then flag := true;
++	image_path := image_path + tmp_str[i1];
++	if (i1 > 127) then flag := true;
++      until (flag);
+       MORIA_HOU := image_path + 'HOURS.DAT';
+       MORIA_MOR := image_path + 'MORIA.DAT';
+       MORIA_MAS := image_path + 'MORIACHR.DAT';
+--- a/include/magic.inc
++++ b/include/magic.inc
+@@ -66,12 +66,12 @@
+ 					damroll('4d8')+1,'Frost Bolt');
+ 	  16 :	if (get_dir('Which direction?',dir,dumy,y_dumy,x_dumy)) then
+ 		  wall_to_mud(dir,char_row,char_col);
+-	  17 :	ident_spell;
++	  17 :	create_food;
+ 	  18 :	recharge(20);
+ 	  19 :	sleep_monsters1(char_row,char_col);
+ 	  20 :	if (get_dir('Which direction?',dir,dumy,y_dumy,x_dumy)) then
+ 		  poly_monster(dir,char_row,char_col);
+-	  21 :	create_food;
++	  21 :	ident_spell;
+ 	  22 :	sleep_monsters2;
+ 	  23 :	if (get_dir('Which direction?',dir,dumy,y_dumy,x_dumy)) then
+ 		  fire_bolt(5,dir,char_row,char_col,
+@@ -95,8 +95,9 @@
+ 			        if (not(reset_flag)) then
+ 			          with py.misc do
+ 			            begin
+-			              exp := exp + round(slevel/lev);
++			              exp := exp + sexp;
+ 			              prt_experience;
++			              sexp := 0;
+ 			            end
+ 			      end;
+ 			    with py.misc do
+--- a/include/misc.inc
++++ b/include/misc.inc
+@@ -3068,12 +3068,12 @@
+ 			end
+ 	  end;
+ 	until ((i1 = 12) or (ord(x) = 13));
+-	if (tpw = 'wizard789012') then
++	if (tpw = password1) then
+ 	  begin
+ 	    wizard1 := true;
+ 	    check_pswd := true;
+ 	  end
+-	else if (tpw = 'god456789012') then
++	else if (tpw = password2) then
+ 	  begin
+ 	    wizard1 := true;
+ 	    wizard2 := true;
+--- a/include/moria.inc
++++ b/include/moria.inc
+@@ -3939,7 +3939,7 @@
+ 		  { NOTE: Remove comments for VMS version 4.0 or greater}
+ 		  {       INKEY_DELAY takes care of hibernation for	}
+ 		  {       VMS 3.7 or less				}
+-		if ((rest mod 20) = 1) then sleep(1);
++		(* if ((rest mod 20) = 1) then sleep(1); *)
+ 		rest := rest - 1;
+ 		  { Test for any key being hit to abort rest.  Also,	}
+ 		  { this will do a PUT_QIO which updates the screen...	}
+--- a/include/potions.inc
++++ b/include/potions.inc
+@@ -117,7 +117,9 @@
+ 		  end;
+ 	  18 :	with py.misc do
+ 		  begin
+-		    exp := exp + trunc(exp/2) + 10;
++		    i1 := trunc(exp/2) + 10;
++		    if (i1 > 100000) then i1 := 100000;
++		    exp := exp + i1;
+ 		    msg_print('You feel more experienced.');
+ 		    prt_experience;
+ 		    ident := true;
+--- a/include/prayer.inc
++++ b/include/prayer.inc
+@@ -88,8 +88,9 @@
+ 			        if (not(reset_flag)) then
+ 			          with py.misc do
+ 			            begin
+-			              exp := exp + round(slevel/lev);
++			              exp := exp + sexp;
+ 			              prt_experience;
++			              sexp := 0;
+ 			            end
+ 			      end;
+ 			    with py.misc do
+--- a/include/save.inc
++++ b/include/save.inc
+@@ -158,7 +158,7 @@
+ 	    prt('Saving character...',1,1);
+ 	    put_qio;
+ 		{ Version number of Moria		}
+-	    writev(out_rec,save_file_version);
++	    writev(out_rec,cur_version);
+ 	    encrypt(out_rec);
+ 	    writeln(f1,out_rec,error:=continue);
+ 
+@@ -301,11 +301,12 @@
+ 	      end;
+ 
+ 	    for i1 := 1 to 31 do
+-	      begin
+-		writev(out_rec,magic_spell[py.misc.pclass,i1].learned:5);
+-		encrypt(out_rec);
+-		writeln(f1,out_rec,error:=continue)
+-	      end;
++	      with magic_spell[py.misc.pclass,i1] do
++	        begin
++		  writev(out_rec,learned:5,' ',sexp:5);
++		  encrypt(out_rec);
++		  writeln(f1,out_rec,error:=continue)
++	        end;
+ 
+ 		{ Write the important dungeon info and floor	-RAK-	}
+ 	    begin
+@@ -448,7 +449,7 @@
+ 	  end;
+ 	if (flag) then
+ 	  begin
+-	    writev(out_rec,'Character saved. [Moria Version M',
++	    writev(out_rec,'Character saved. [Moria Version ',
+ 						cur_version:5:2,']');
+ 	    prt(out_rec,1,1);
+ 	    exit;
+@@ -513,16 +514,14 @@
+ 	readln(f1,in_rec);
+ 	decrypt(in_rec);
+ 	readv(in_rec,save_version);
+-	if (save_version <> save_file_version) then
++	if (save_version <> cur_version) then
+ 	  begin
+ 	    prt('Save file is incompatable with this version.',2,1);
+ 	    writev(in_rec,'  [Save file version ',save_version:5:2,']');
+ 	    prt(in_rec,3,1);
+-	    writev(in_rec,'  [Moria version    M',cur_version:5:2,']');
++	    writev(in_rec,'  [Moria version     ',cur_version:5:2,']');
+ 	    prt(in_rec,4,1);
+-	    if (save_version > 4.2) then
+-	      prt('Updating character for newer version...',5,1)
+-	    else if (save_version > 4.0) then
++	    if (save_version > 4.0) then
+ 	      begin
+ 	        prt('Updating character for newer version...',5,1);
+ 	        dun_flag := true;
+@@ -653,12 +652,21 @@
+ 			tim_infra);
+ 	  end;
+ 
+-	for i1 := 1 to 31 do
+-	  begin
+-	    readln(f1,in_rec);
+-	    decrypt(in_rec);
+-	    readv(in_rec,magic_spell[py.misc.pclass,i1].learned)
+-	  end;
++	if (dun_flag) then
++	  for i1 := 1 to 31 do
++	    begin
++	      readln(f1,in_rec);
++	      decrypt(in_rec);
++	      readv(in_rec,magic_spell[py.misc.pclass,i1].learned)
++	    end
++	else
++	  for i1 := 1 to 31 do
++	    with magic_spell[py.misc.pclass,i1] do
++	      begin
++	        readln(f1,in_rec);
++	        decrypt(in_rec);
++	        readv(in_rec,learned,sexp)
++	      end;
+ 
+ 		{ If same version, restore dungeon level...	}
+ 	if (not(dun_flag)) then
+--- a/include/spells.inc
++++ b/include/spells.inc
+@@ -816,7 +816,7 @@
+ 	if (get_item(item_val,'Recharge which item?',redraw,1,inven_ctr)) then
+ 	  with inventory[item_val] do
+ 	    if (tval in [55,60,65]) then
+-	      if (randint(10) = 1) then
++	      if (randint(8) = 1) then
+ 		begin
+ 		  recharge := true;
+ 		  msg_print('There is a bright flash of light...');
+@@ -827,7 +827,8 @@
+ 		  recharge := true;
+ 		  num := trunc(num/(level+2));
+ 		  p1 := p1 + 2 + randint(num);
+-		  insert_str(name,'(%P4','^(%P4');
++		  if (index(name,'^') = 0) then
++		    insert_str(name,' (%P1','^ (%P1');
+ 	        end;
+ 	if (redraw) then
+ 	  begin
+--- a/include/values.inc
++++ b/include/values.inc
+@@ -131,70 +131,70 @@
+  (''				,99,99,  0,  0,false)
+ 					),
+ 					(		{ Mage		}
+- ('Magic Missle'		, 1, 1,  2, 20,false),
+- ('Detect Monsters'		, 1, 1,  3, 25,false),
+- ('Phase Door'			, 1, 2,  4, 20,false),
+- ('Light Area'			, 1, 2,  2, 15,false),
+- ('Cure Light Wounds'		, 3, 3,  3, 23,false),
+- ('Find Hidden Traps/Doors'	, 3, 3,  4, 27,false),
+- ('Stinking Cloud'		, 3, 4,  5, 25,false),
+- ('Confusion'			, 3, 4,  8, 30,false),
+- ('Lightning Bolt'		, 5, 4, 10, 30,false),
+- ('Trap/Door Destruction'	, 5, 5, 12, 35,false),
+- ('Sleep I'			, 5, 5, 10, 30,false),
+- ('Cure Poison'			, 5, 5, 15, 35,false),
+- ('Teleport Self'		, 7, 6, 18, 35,false),
+- ('Remove Curse'		, 7, 6, 25, 37,false),
+- ('Frost Bolt'			, 7, 6, 20, 37,false),
+- ('Turn Stone to Mud'		, 9, 7, 25, 40,false),
+- ('Identify'			, 9, 7, 25, 75,false),
+- ('Recharge Item I'		, 9, 7, 35, 55,false),
+- ('Sleep II'			, 9, 7, 25, 40,false),
+- ('Polymorph Other'		,11, 7, 30, 40,false),
+- ('Create Food'			,11, 7, 30, 40,false),
+- ('Sleep III'			,13, 7, 40, 40,false),
+- ('Fire Bolt'			,15, 9, 50, 43,false),
+- ('Slow Monster'		,17, 9, 45, 43,false),
+- ('Frost Ball'			,19,12, 75, 45,false),
+- ('Recharge Item II'		,21,12,100, 75,false),
+- ('Teleport Other'		,23,12,125, 52,false),
+- ('Haste Self'			,25,12,150, 55,false),
+- ('Fire Ball'			,29,18,200, 60,false),
+- ('Word of Destruction'		,33,21,300, 75,false),
+- ('Genocide'			,37,25,400, 95,false)
++ ('Magic Missle'		, 1, 1,  5, 22,false),
++ ('Detect Monsters'		, 1, 1,  5, 27,false),
++ ('Phase Door'			, 1, 2,  4, 22,false),
++ ('Light Area'			, 1, 2,  4, 25,false),
++ ('Cure Light Wounds'		, 3, 3,  8, 25,false),
++ ('Find Hidden Traps/Doors'	, 3, 3,  6, 45,false),
++ ('Stinking Cloud'		, 3, 4,  8, 27,false),
++ ('Confusion'			, 3, 4,  6, 32,false),
++ ('Lightning Bolt'		, 5, 4, 25, 32,false),
++ ('Trap/Door Destruction'	, 5, 5, 30, 37,false),
++ ('Sleep I'			, 5, 5, 20, 32,false),
++ ('Cure Poison'			, 5, 5, 25, 37,false),
++ ('Teleport Self'		, 7, 6, 35, 37,false),
++ ('Remove Curse'		, 7, 6, 40, 50,false),
++ ('Frost Bolt'			, 7, 6, 50, 40,false),
++ ('Turn Stone to Mud'		, 9, 7, 75, 44,false),
++ ('Create Food'			, 9, 7, 75, 50,false),
++ ('Recharge Item I'		, 9, 7, 90, 70,false),
++ ('Sleep II'			, 9, 7, 75, 45,false),
++ ('Polymorph Other'		,11, 7,100, 45,false),
++ ('Identify'			,11, 7, 75, 95,false),
++ ('Sleep III'			,13, 7, 90, 50,false),
++ ('Fire Bolt'			,15, 9,100, 50,false),
++ ('Slow Monster'		,17, 9,125, 50,false),
++ ('Frost Ball'			,19,12,150, 52,false),
++ ('Recharge Item II'		,21,12,175, 85,false),
++ ('Teleport Other'		,23,12,200, 60,false),
++ ('Haste Self'			,25,12,250, 60,false),
++ ('Fire Ball'			,29,18,350, 60,false),
++ ('Word of Destruction'		,33,21,500, 75,false),
++ ('Genocide'			,37,25,800, 95,false)
+ 					),
+ 					(		{ Priest	}
+- ('Detect Evil'			, 1, 1,  2, 15,false),
+- ('Cure Light Wounds'		, 1, 2,  2, 25,false),
++ ('Detect Evil'			, 1, 1,  3, 15,false),
++ ('Cure Light Wounds'		, 1, 2,  4, 25,false),
+  ('Bless'			, 1, 2,  3, 25,false),
+  ('Remove Fear'			, 1, 2,  3, 25,false),
+- ('Call Light'			, 3, 2,  4, 25,false),
+- ('Find Traps'			, 3, 3,  4, 30,false),
+- ('Detect Doors/Stairs'		, 3, 3,  4, 30,false),
+- ('Slow Poison'			, 3, 3,  4, 27,false),
+- ('Blind Creature'		, 5, 4, 10, 27,false),
+- ('Portal'			, 5, 4, 10, 27,false),
+- ('Cure Medium Wounds'		, 5, 4,  8, 30,false),
+- ('Chant'			, 5, 5, 12, 30,false),
+- ('Sanctuary'			, 7, 5, 12, 30,false),
+- ('Create Food'			, 7, 5, 15, 40,false),
+- ('Remove Curse'		, 7, 6, 15, 40,false),
+- ('Resist Heat and Cold'	, 7, 7, 18, 40,false),
+- ('Neutralize Poison'		, 9, 6, 20, 35,false),
+- ('Orb of Draining'             , 9, 7, 25, 35,false),
+- ('Cure Serious Wounds'		, 9, 7, 30, 40,false),
++ ('Call Light'			, 3, 2,  6, 25,false),
++ ('Find Traps'			, 3, 3,  8, 30,false),
++ ('Detect Doors/Stairs'		, 3, 3,  8, 30,false),
++ ('Slow Poison'			, 3, 3, 10, 27,false),
++ ('Blind Creature'		, 5, 4, 16, 27,false),
++ ('Portal'			, 5, 4, 20, 27,false),
++ ('Cure Medium Wounds'		, 5, 4, 20, 30,false),
++ ('Chant'			, 5, 5, 20, 30,false),
++ ('Sanctuary'			, 7, 5, 30, 30,false),
++ ('Create Food'			, 7, 5, 30, 40,false),
++ ('Remove Curse'		, 7, 6, 35, 40,false),
++ ('Resist Heat and Cold'	, 7, 7, 35, 40,false),
++ ('Neutralize Poison'		, 9, 6, 40, 35,false),
++ ('Orb of Draining'		, 9, 7, 40, 35,false),
++ ('Cure Serious Wounds'		, 9, 7, 40, 40,false),
+  ('Sense Invisible'		,11, 8, 40, 40,false),
+- ('Protection from Evil'	,11, 8, 35, 40,false),
+- ('Earthquake'			,11, 9, 35, 50,false),
+- ('Sense Surroundings'		,13,10, 40, 45,false),
+- ('Cure Critical Wounds'	,13,11, 45, 45,false),
+- ('Turn Undead'			,15,12, 50, 45,false),
+- ('Prayer'			,15,14, 50, 45,false),
+- ('Dispell Undead'		,17,14, 75, 50,false),
+- ('Heal'			,21,16, 80, 55,false),
+- ('Dispell Evil'		,25,20,100, 60,false),
+- ('Glyph of Warding'		,33,24,125, 75,false),
+- ('Holy Word'			,39,32,200, 95,false)
++ ('Protection from Evil'	,11, 8, 50, 40,false),
++ ('Earthquake'			,11, 9, 60, 50,false),
++ ('Sense Surroundings'		,13,10, 60, 45,false),
++ ('Cure Critical Wounds'	,13,11, 65, 45,false),
++ ('Turn Undead'			,15,12, 80, 45,false),
++ ('Prayer'			,15,14, 90, 45,false),
++ ('Dispell Undead'		,17,14,125, 50,false),
++ ('Heal'			,21,16,150, 55,false),
++ ('Dispell Evil'		,25,20,300, 60,false),
++ ('Glyph of Warding'		,33,24,500, 75,false),
++ ('Holy Word'			,39,32,800, 95,false)
+ 					),
+ 					(		{ Rogue		}
+  (''				,99,99,  0,  0,false),
+@@ -230,70 +230,70 @@
+  (''				,99,99,  0,  0,false)
+ 					),
+ 					(		{ Ranger	}
+- ('Magic Missle'		, 3, 1,  3, 25,false),
+- ('Detect Monsters'		, 3, 2,  3, 30,false),
+- ('Phase Door'			, 3, 2,  4, 30,false),
+- ('Light Area'			, 5, 3,  4, 30,false),
+- ('Cure Light Wounds'		, 5, 3,  4, 35,false),
+- ('Find Hidden Traps/Doors'	, 5, 4,  5, 40,false),
+- ('Stinking Cloud'		, 7, 6, 12, 35,false),
+- ('Confusion'			, 7, 6, 10, 35,false),
+- ('Lightning Bolt'		, 9, 7, 10, 35,false),
+- ('Trap/Door Destruction'	, 9, 8, 12, 40,false),
+- ('Sleep I'			,11, 8, 15, 35,false),
+- ('Cure Poison'			,11, 9, 20, 40,false),
+- ('Teleport Self'		,13,10, 25, 40,false),
+- ('Remove Curse'		,13,11, 30, 50,false),
+- ('Frost Bolt'			,15,12, 30, 45,false),
+- ('Turn Stone to Mud'		,15,13, 35, 45,false),
+- ('Identify'			,17,15, 40, 75,false),
+- ('Recharge Item I'		,17,17, 40, 75,false),
+- ('Sleep II'			,21,17, 40, 50,false),
+- ('Polymorph Other'		,21,19, 50, 55,false),
+- ('Detect Invisible'		,23,19, 60, 50,false),
+- ('Sleep III'			,23,20, 75, 55,false),
+- ('Fire Bolt'			,25,20, 75, 55,false),
+- ('Slow Monster'		,25,21, 80, 60,false),
+- ('Frost Ball'			,27,21, 85, 60,false),
+- ('Recharge Item II'		,29,23, 90, 90,false),
+- ('Teleport Other'		,31,25,100, 65,false),
+- ('Haste Self'			,33,25,125, 70,false),
+- ('Fire Ball'			,35,25,130, 75,false),
+- ('Word of Destruction'		,37,30,200,100,false),
++ ('Magic Missle'		, 3, 1,  6, 30,false),
++ ('Detect Monsters'		, 3, 2,  6, 35,false),
++ ('Phase Door'			, 3, 2,  8, 35,false),
++ ('Light Area'			, 5, 3,  8, 35,false),
++ ('Cure Light Wounds'		, 5, 3,  8, 40,false),
++ ('Find Hidden Traps/Doors'	, 5, 4, 10, 45,false),
++ ('Stinking Cloud'		, 7, 6, 24, 40,false),
++ ('Confusion'			, 7, 6, 20, 40,false),
++ ('Lightning Bolt'		, 9, 7, 30, 40,false),
++ ('Trap/Door Destruction'	, 9, 8, 30, 45,false),
++ ('Sleep I'			,11, 8, 40, 40,false),
++ ('Cure Poison'			,11, 9, 40, 45,false),
++ ('Teleport Self'		,13,10, 50, 45,false),
++ ('Remove Curse'		,13,11, 50, 55,false),
++ ('Frost Bolt'			,15,12, 60, 50,false),
++ ('Turn Stone to Mud'		,15,13, 60, 50,false),
++ ('Create Food'			,17,17, 60, 55,false),
++ ('Recharge Item I'		,17,17, 70, 90,false),
++ ('Sleep II'			,21,17, 70, 55,false),
++ ('Polymorph Other'		,21,19, 70, 60,false),
++ ('Identify'			,23,25, 80, 95,false),
++ ('Sleep III'			,23,20, 80, 60,false),
++ ('Fire Bolt'			,25,20, 80, 60,false),
++ ('Slow Monster'		,25,21, 80, 65,false),
++ ('Frost Ball'			,27,21, 90, 65,false),
++ ('Recharge Item II'		,29,23, 90, 95,false),
++ ('Teleport Other'		,31,25,100, 70,false),
++ ('Haste Self'			,33,25,150, 75,false),
++ ('Fire Ball'			,35,25,200, 80,false),
++ ('Word of Destruction'		,37,30,500, 95,false),
+  (''				,99,99,  0,  0,false)
+ 					),
+ 					(		{ Paladin	}
+- ('Detect Evil'			, 1, 1,  2, 25,false),
+- ('Cure Light Wounds'		, 2, 2,  2, 30,false),
+- ('Bless'			, 3, 3,  3, 30,false),
+- ('Remove Fear'			, 5, 3,  5, 30,false),
+- ('Call Light'			, 5, 4,  5, 30,false),
+- ('Find Traps'			, 7, 5, 10, 35,false),
+- ('Detect Doors/Stairs'		, 7, 5, 10, 35,false),
+- ('Slow Poison'			, 9, 7, 12, 35,false),
+- ('Blind Creature'              , 9, 7, 15, 35,false),
+- ('Portal'			, 9, 8, 20, 35,false),
+- ('Cure Medium Wounds'		,11, 9, 20, 35,false),
+- ('Chant'			,11,10, 25, 40,false),
+- ('Sanctuary'			,11,10, 25, 40,false),
+- ('Create Food'			,13,10, 25, 40,false),
+- ('Remove Curse'		,13,11, 30, 40,false),
+- ('Resist Heat and Cold'	,15,13, 30, 40,false),
+- ('Neutralize Poison'		,15,15, 40, 45,false),
+- ('Orb of Draining'             ,17,15, 45, 45,false),
+- ('Cure Serious Wounds'		,17,15, 45, 45,false),
+- ('Sense Invisible'		,19,15, 45, 45,false),
+- ('Protection from Evil'	,19,15, 50, 45,false),
+- ('Earthquake'			,21,17, 50, 45,false),
+- ('Sense Surroundings'		,23,17, 55, 45,false),
+- ('Cure Critical Wounds'	,25,20, 60, 45,false),
+- ('Turn Undead'			,27,21, 65, 45,false),
+- ('Prayer'			,29,22, 70, 45,false),
+- ('Dispell Undead'		,31,24, 75, 55,false),
+- ('Heal'			,33,28, 80, 55,false),
+- ('Dispell Evil'		,35,32,100, 65,false),
+- ('Glyph of Warding'		,37,36,125, 85,false),
+- ('Holy Word'			,39,38,200, 95,false)
++ ('Detect Evil'			, 1, 1,  4, 30,false),
++ ('Cure Light Wounds'		, 2, 2,  8, 35,false),
++ ('Bless'			, 3, 3, 12, 35,false),
++ ('Remove Fear'			, 5, 3, 20, 35,false),
++ ('Call Light'			, 5, 4, 20, 35,false),
++ ('Find Traps'			, 7, 5, 25, 40,false),
++ ('Detect Doors/Stairs'		, 7, 5, 25, 40,false),
++ ('Slow Poison'			, 9, 7, 30, 40,false),
++ ('Blind Creature'		, 9, 7, 30, 40,false),
++ ('Portal'			, 9, 8, 30, 40,false),
++ ('Cure Medium Wounds'		,11, 9, 40, 40,false),
++ ('Chant'			,11,10, 40, 45,false),
++ ('Sanctuary'			,11,10, 40, 45,false),
++ ('Create Food'			,13,10, 50, 45,false),
++ ('Remove Curse'		,13,11, 50, 45,false),
++ ('Resist Heat and Cold'	,15,13, 60, 45,false),
++ ('Neutralize Poison'		,15,15, 60, 50,false),
++ ('Orb of Draining'		,17,15, 70, 50,false),
++ ('Cure Serious Wounds'		,17,15, 70, 50,false),
++ ('Sense Invisible'		,19,15, 75, 50,false),
++ ('Protection from Evil'	,19,15, 75, 50,false),
++ ('Earthquake'			,21,17, 80, 50,false),
++ ('Sense Surroundings'		,23,17, 80, 50,false),
++ ('Cure Critical Wounds'	,25,20, 80, 50,false),
++ ('Turn Undead'			,27,21, 90, 50,false),
++ ('Prayer'			,29,22, 95, 50,false),
++ ('Dispell Undead'		,31,24,100, 60,false),
++ ('Heal'			,33,28,125, 60,false),
++ ('Dispell Evil'		,35,32,150, 70,false),
++ ('Glyph of Warding'		,37,36,200, 90,false),
++ ('Holy Word'			,39,38,500, 95,false)
+ 					)
+ 			);
+ 	{ For Create Food spell use...		}
+@@ -328,22 +328,22 @@
+ 			),
+ 		('Halfling', -2,  2,  1,  3,  1,  1,
+ 			 21, 12, 36,  3, 60,  3, 33,  3, 50,  3, 1.10,
+-			 15, 12,  4, -5,-10, 20, 18,  7,  4,  %B'001011'
++			 15, 12,  4, -5,-10, 20, 18,  6,  4,  %B'001011'
+ 			),
+ 		('Gnome',    -1,  2,  0,  2,  1, -2,
+-			 50, 40, 42,  3, 90,  6, 39,  3, 75,  3, 1.15,
+-			 10,  6,  3, -3, -8, 12, 14,  8,  4,  %B'001111'
++			 50, 40, 42,  3, 90,  6, 39,  3, 75,  3, 1.25,
++			 10,  6,  3, -3, -8, 12, 12,  7,  3,  %B'001111'
+ 			),
+ 		('Dwarf',     2, -3,  1, -2,  2, -3,
+-			 35, 15, 48,  3,150, 10, 46,  3,120, 10, 1.25,
++			 35, 15, 48,  3,150, 10, 46,  3,120, 10, 1.20,
+ 			  2,  7,  0,  0, 15,  0,  9,  9,  5,  %B'000101'
+ 			),
+ 		('Half-Orc',  2, -1,  0,  0,  1, -4,
+-			 11,  4, 66,  1,150,  5, 62,  1,120,  5, 1.15,
++			 11,  4, 66,  1,150,  5, 62,  1,120,  5, 1.10,
+ 			 -3,  0, -1,  3, 12, -5, -3, 10,  3,  %B'001101'
+ 			),
+-		('Half-Troll',4, -4, -2, -4,  3, -6,
+-			 20, 10, 96, 10,300, 50, 84,  8,260, 40, 1.30,
++		('Half-Troll', 4, -4, -2, -4,  3, -6,
++			 20, 10, 96, 10,300, 50, 84,  8,260, 40, 1.20,
+ 			 -5, -1, -2,  5, 20,-10, -8, 12,  3,  %B'000101'
+ 			)
+ 		);
+@@ -365,12 +365,12 @@
+ 
+ 	{ Classes...							}
+ 	class	:=	(
+-('Warrior', 0.05,  5, 20, 10, 1, 45, 65, 50,15, 3,-1,-1, 1, 2,-1, false,false),
+-('Mage',    0.20,  1, 35, 15, 2, 30, 45, 35,30,-1, 2, 1, 1,-1, 0, false,true ),
+-('Priest',  0.10,  2, 25, 12, 2, 40, 50, 40,25, 0,-1, 2,-1, 1, 1, true ,false),
+-('Rogue',   0.00,  4, 45, 30, 4, 20, 60, 65,25, 1, 1,-1, 3, 1,-1, false,false),
+-('Ranger',  0.50,  3, 30, 16, 3, 35, 55, 70,25, 0, 1, 0, 1, 1, 1, false,true ),
+-('Paladin', 0.40,  5, 15, 10, 1, 40, 65, 45,20, 2,-1, 1, 0, 1, 2, true ,false)
++('Warrior', 0.00,  8, 20, 12, 1, 40, 65, 50,20, 4,-1,-1, 1, 2,-1, false,false),
++('Mage',    0.30,  0, 30, 15, 2, 35, 35, 25,30,-4, 2, 0, 1,-2, 0, false,true ),
++('Priest',  0.10,  3, 25, 15, 2, 35, 50, 40,30, 0,-1, 2,-1, 1, 1, true ,false),
++('Rogue',   0.00,  6, 45, 30, 4, 18, 60, 65,25, 2, 1,-1, 3, 1,-1, false,false),
++('Ranger',  0.40,  4, 30, 20, 3, 25, 55, 70,25, 1, 1, 0, 1, 1, 1, false,true ),
++('Paladin', 0.35,  6, 15, 12, 1, 40, 65, 45,20, 2,-1, 1, 0, 1, 2, true ,false)
+ 			);
+ 
+ 	{ Class titles for different levels				}
+@@ -433,10 +433,10 @@
+ 				);
+ 	{ Base experience levels, may be adjusted up for race and/or class}
+ 	player_exp :=	(
+-     10,     25,     45,     70,    100,    140,    200,    280,    380,   500,
+-    650,    850,   1100,   1400,   1800,   2300,   2900,   3600,   4400,  5400,
+-   6800,   8400,  10200,  12500,  17500,  25000,  35000,  50000,  75000,100000,
+- 150000, 200000, 300000, 400000, 500000, 750000,1000000,1500000,2000000,5000000
++     10,     25,     45,     70,    100,    140,    200,    280,    380,    500,
++    650,    850,   1100,   1400,   1800,   2300,   2900,   3600,   4400,   5400,
++   6800,   8400,  10200,  12500,  17500,  25000,  35000,  50000,  75000, 100000,
++ 150000, 200000, 300000, 400000, 500000, 750000,1500000,2500000,5000000,9999999
+ 			);
+ 
+ 
+@@ -583,41 +583,41 @@
+ 	{ Gold list (All types of gold and gems are defined here)	}
+ 	gold_list	:=	(
+ ('copper'                                          , 100, '$',%X'00000000',
+-    0,      1,   1,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,      3,   1,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('copper'                                          , 100, '$',%X'00000000',
+-    0,      3,   2,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,      4,   2,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('copper'                                          , 100, '$',%X'00000000',
+-    0,      4,   3,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,      5,   3,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('silver'                                          , 100, '$',%X'00000000',
+-    0,      5,   4,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,      6,   4,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('silver'                                          , 100, '$',%X'00000000',
+-    0,      6,   5,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,      8,   5,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('silver'                                          , 100, '$',%X'00000000',
+-    0,      8,   6,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     10,   6,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('garnets'                                         , 100, '*',%X'00000000',
+-    0,     10,   7,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     11,   7,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('garnets'                                         , 100, '*',%X'00000000',
+     0,     12,   8,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('gold'                                            , 100, '$',%X'00000000',
+-    0,     15,   9,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     14,   9,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('gold'                                            , 100, '$',%X'00000000',
+-    0,     18,   0,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     16,   0,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('gold'                                            , 100, '$',%X'00000000',
+-    0,     20,   1,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     18,   1,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('opals'                                           , 100, '*',%X'00000000',
+-    0,     24,   2,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     20,   2,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('saphires'                                        , 100, '*',%X'00000000',
+-    0,     30,   3,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     24,   3,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('gold'                                            , 100, '$',%X'00000000',
+-    0,     40,   4,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     28,   4,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('rubies'                                          , 100, '*',%X'00000000',
+-    0,     60,   5,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     35,   5,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('diamonds'                                        , 100, '*',%X'00000000',
+-    0,     80,   6,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     40,   6,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('emeralds'                                        , 100, '*',%X'00000000',
+-    0,    100,   7,   0,   0,   0,   0,   0,   0, ' '    ,  1),
++    0,     70,   7,   0,   0,   0,   0,   0,   0, ' '    ,  1),
+ ('mithril'                                         , 100, '$',%X'00000000',
+-    0,    200,   8,   0,   0,   0,   0,   0,   0, ' '    ,  1)
++    0,    140,   8,   0,   0,   0,   0,   0,   0, ' '    ,  1)
+ 				);
+ 
+ 	{ Object description:  Objects are defined here.  Each object has
+@@ -764,11 +764,11 @@
+ ('& %M Mushroom~| of Halucination'                 ,  80, ',',%X'00000010',
+   500,      0, 261,   1,   1,   0,   0,   0,   0, '0d0'  , 13),
+ ('& %M Mushroom~| of Cure Poison'                  ,  80, ',',%X'00000020',
+-  500,     60, 262,   1,   1,   0,   0,   0,   0, '0d0'  ,  6),
++  500,     60, 262,   1,   1,   0,   0,   0,   0, '0d0'  ,  8),
+ ('& %M Mushroom~| of Cure Blindness'               ,  80, ',',%X'00000040',
+-  500,     50, 263,   1,   1,   0,   0,   0,   0, '0d0'  ,  8),
++  500,     50, 263,   1,   1,   0,   0,   0,   0, '0d0'  , 10),
+ ('& %M Mushroom~| of Cure Paranoia'                ,  80, ',',%X'00000080',
+-  500,     25, 264,   1,   1,   0,   0,   0,   0, '0d0'  ,  9),
++  500,     25, 264,   1,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& %M Mushroom~| of Cure Confusion'               ,  80, ',',%X'00000100',
+   500,     50, 265,   1,   1,   0,   0,   0,   0, '0d0'  ,  6),
+ ('& %M Mushroom~| of Weakness'                     ,  80, ',',%X'04000200',
+@@ -776,7 +776,7 @@
+ ('& %M Mushroom~| of Unhealth'                     ,  80, ',',%X'04000400',
+   500,     50, 267,   1,   1,   0,   0,   0,   0, '10d10', 15),
+ ('& %M Mushroom~| of Restore Constitution'         ,  80, ',',%X'00010000',
+-  500,    350, 268,   1,   1,   0,   0,   0,   0, '0d0'  ,  9),
++  500,    350, 268,   1,   1,   0,   0,   0,   0, '0d0'  , 20),
+ ('& %M Mushroom~| of First-Aid'                    ,  80, ',',%X'00200000',
+   500,      5, 269,   1,   1,   0,   0,   0,   0, '0d0'  ,  6),
+ ('& %M Mushroom~| of Minor Cures'                  ,  80, ',',%X'00400000',
+@@ -784,7 +784,7 @@
+ ('& %M Mushroom~| of Light Cures'                  ,  80, ',',%X'00800000',
+   500,     30, 271,   1,   1,   0,   0,   0,   0, '0d0'  , 10),
+ ('& %M Mushroom~| of Restoring'                    ,  80, ',',%X'001F8040',
+-  500,   1000, 272,   1,   1,   0,   0,   0,   0, '0d0'  , 18),
++  500,   1000, 272,   1,   1,   0,   0,   0,   0, '0d0'  , 30),
+ ('& Hairy %M Mold~| of Poison'                     ,  80, ',',%X'00000001',
+  1200,      0, 273,   1,   1,   0,   0,   0,   0, '0d0'  , 15),
+ ('& Hairy %M Mold~| of Halucinations'              ,  80, ',',%X'00000010',
+@@ -794,13 +794,21 @@
+ ('& Hairy %M Mold~| of Unhealth'                   ,  80, ',',%X'00000400',
+  1200,     25, 276,   1,   1,   0,   0,   0,   0, '6d8'  , 28),
+ ('& Hairy %M Mold~| of Cure Serious Wounds'        ,  80, ',',%X'02000000',
+- 1200,     75, 277,   2,   1,   0,   0,   0,   0, '0d0'  , 14),
++ 1200,     75, 277,   2,   1,   0,   0,   0,   0, '0d0'  , 16),
+ ('& Ration~ of Food'                               ,  80, ',',%X'00000000',
+  5000,      3, 307,  10,   1,   0,   0,   0,   0, '0d0'  ,  0),
++('& Ration~ of Food'                               ,  80, ',',%X'00000000',
++ 5000,      3, 307,  10,   1,   0,   0,   0,   0, '0d0'  ,  5),
++('& Ration~ of Food'                               ,  80, ',',%X'00000000',
++ 5000,      3, 307,  10,   1,   0,   0,   0,   0, '0d0'  , 10),
+ ('& Slime Mold~'                                   ,  80, ',',%X'00000000',
+- 3000,      2, 308,   5,   1,   0,   0,   0,   0, '0d0'  ,  3),
++ 3000,      2, 308,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
+ ('& Piece~ of Elvish Waybread'                     ,  80, ',',%X'02000020',
+- 7500,     10, 311,   3,   1,   0,   0,   0,   0, '0d0'  ,  5),
++ 7500,     10, 311,   3,   1,   0,   0,   0,   0, '0d0'  ,  6),
++('& Piece~ of Elvish Waybread'                     ,  80, ',',%X'02000020',
++ 7500,     10, 311,   3,   1,   0,   0,   0,   0, '0d0'  , 12),
++('& Piece~ of Elvish Waybread'                     ,  80, ',',%X'02000020',
++ 7500,     10, 311,   3,   1,   0,   0,   0,   0, '0d0'  , 20),
+ ('& Dagger (Main Gauche)^ (%P2,%P3)'               ,  23, '|',%X'00000000',
+     0,     25,   1,  30,   1,   0,   0,   0,   0, '1d5'  ,  2),
+ ('& Dagger (Misercorde)^ (%P2,%P3)'                ,  23, '|',%X'00000000',
+@@ -822,15 +830,15 @@
+ ('& Broadsword^ (%P2,%P3)'                         ,  23, '|',%X'00000000',
+     0,    255,  10, 150,   1,   0,   0,   0,   0, '2d5'  ,  9),
+ ('& Two Handed Sword (Claymore)^ (%P2,%P3)'        ,  23, '|',%X'00000000',
+-    0,    775,  11, 200,   1,   0,   0,   0,   0, '3d6'  , 16),
++    0,    775,  11, 200,   1,   0,   0,   0,   0, '3d6'  , 30),
+ ('& Cutlass^ (%P2,%P3)'                            ,  23, '|',%X'00000000',
+     0,     85,  12, 110,   1,   0,   0,   0,   0, '1d7'  ,  7),
+ ('& Two Handed Sword (Espadon)^ (%P2,%P3)'         ,  23, '|',%X'00000000',
+-    0,    655,  13, 180,   1,   0,   0,   0,   0, '3d6'  , 24),
++    0,    655,  13, 180,   1,   0,   0,   0,   0, '3d6'  , 35),
+ ('& Executioner''s Sword^ (%P2,%P3)'               ,  23, '|',%X'00000000',
+-    0,    850,  14, 260,   1,   0,   0,   0,   0, '4d5'  , 28),
++    0,    850,  14, 260,   1,   0,   0,   0,   0, '4d5'  , 40),
+ ('& Two Handed Sword (Flamberge)^ (%P2,%P3)'       ,  23, '|',%X'00000000',
+-    0,   1000,  15, 240,   1,   0,   0,   0,   0, '4d5'  , 35),
++    0,   1000,  15, 240,   1,   0,   0,   0,   0, '4d5'  , 45),
+ ('& Foil^ (%P2,%P3)'                               ,  23, '|',%X'00000000',
+     0,     35,  16,  30,   1,   0,   0,   0,   0, '1d5'  ,  2),
+ ('& Katana^ (%P2,%P3)'                             ,  23, '|',%X'00000000',
+@@ -838,7 +846,7 @@
+ ('& Longsword^ (%P2,%P3)'                          ,  23, '|',%X'00000000',
+     0,    300,  18, 130,   1,   0,   0,   0,   0, '1d10' , 12),
+ ('& Two Handed Sword (No-Dachi)^ (%P2,%P3)'        ,  23, '|',%X'00000000',
+-    0,    675,  19, 200,   1,   0,   0,   0,   0, '4d4'  , 20),
++    0,    675,  19, 200,   1,   0,   0,   0,   0, '4d4'  , 45),
+ ('& Rapier^ (%P2,%P3)'                             ,  23, '|',%X'00000000',
+     0,     42,  20,  40,   1,   0,   0,   0,   0, '1d6'  ,  4),
+ ('& Sabre^ (%P2,%P3)'                              ,  23, '|',%X'00000000',
+@@ -846,13 +854,13 @@
+ ('& Small Sword^ (%P2,%P3)'                        ,  23, '|',%X'00000000',
+     0,     48,  22,  75,   1,   0,   0,   0,   0, '1d6'  ,  5),
+ ('& Two Handed Sword (Zweihander)^ (%P2,%P3)'      ,  23, '|',%X'00000000',
+-    0,   1000,  23, 280,   1,   0,   0,   0,   0, '4d6'  , 40),
++    0,   1000,  23, 280,   1,   0,   0,   0,   0, '4d6'  , 50),
+ ('& Broken sword^ (%P2,%P3)'                       ,  23, '|',%X'00000000',
+     0,      0,  24,  75,   1,  -2,  -2,   0,   0, '1d1'  ,  0),
+ ('& Battle Axe (Balestarius)^ (%P2,%P3)'           ,  21, '\',%X'00000000',
+-    0,    500,   1, 180,   1,   0,   0,   0,   0, '2d8'  , 20),
++    0,    500,   1, 180,   1,   0,   0,   0,   0, '2d8'  , 30),
+ ('& Ball and Chain^ (%P2,%P3)'                     ,  21, '\',%X'00000000',
+-    0,    200,   2, 150,   1,   0,   0,   0,   0, '2d4'  , 14),
++    0,    200,   2, 150,   1,   0,   0,   0,   0, '2d4'  , 20),
+ ('& Battle Axe (European)^ (%P2,%P3)'              ,  21, '\',%X'00000000',
+     0,    334,   3, 170,   1,   0,   0,   0,   0, '3d4'  , 13),
+ ('& Broad Axe^ (%P2,%P3)'                          ,  21, '\',%X'00000000',
+@@ -864,29 +872,29 @@
+ ('& Flail^ (%P2,%P3)'                              ,  21, '\',%X'00000000',
+     0,    353,   7, 150,   1,   0,   0,   0,   0, '2d6'  , 12),
+ ('& Two Handed Great Flail^ (%P2,%P3)'             ,  21, '\',%X'00000000',
+-    0,    590,   8, 280,   1,   0,   0,   0,   0, '3d6'  , 24),
++    0,    590,   8, 280,   1,   0,   0,   0,   0, '3d6'  , 45),
+ ('& Morningstar^ (%P2,%P3)'                        ,  21, '\',%X'00000000',
+-    0,    396,   9, 150,   1,   0,   0,   0,   0, '2d6'  ,  7),
++    0,    396,   9, 150,   1,   0,   0,   0,   0, '2d6'  , 10),
+ ('& Mace^ (%P2,%P3)'                               ,  21, '\',%X'00000000',
+     0,    130,  10, 120,   1,   0,   0,   0,   0, '2d4'  ,  6),
+ ('& War Hammer^ (%P2,%P3)'                         ,  21, '\',%X'00000000',
+     0,    225,  11, 120,   1,   0,   0,   0,   0, '3d3'  ,  5),
+ ('& Mace (Lead filled)^ (%P2,%P3)'                 ,  21, '\',%X'00000000',
+-    0,    502,  12, 180,   1,   0,   0,   0,   0, '3d4'  , 11),
++    0,    502,  12, 180,   1,   0,   0,   0,   0, '3d4'  , 15),
+ ('& Awl-Pike^ (%P2,%P3)'                           ,  22, '/',%X'00000000',
+     0,    340,   1, 160,   1,   0,   0,   0,   0, '1d8'  ,  8),
+ ('& Beaked Axe^ (%P2,%P3)'                         ,  22, '/',%X'00000000',
+-    0,    408,   2, 180,   1,   0,   0,   0,   0, '2d6'  , 13),
++    0,    408,   2, 180,   1,   0,   0,   0,   0, '2d6'  , 15),
+ ('& Fauchard^ (%P2,%P3)'                           ,  22, '/',%X'00000000',
+-    0,    376,   3, 170,   1,   0,   0,   0,   0, '1d10' , 15),
++    0,    376,   3, 170,   1,   0,   0,   0,   0, '1d10' , 17),
+ ('& Glaive^ (%P2,%P3)'                             ,  22, '/',%X'00000000',
+-    0,    363,   4, 190,   1,   0,   0,   0,   0, '2d6'  , 15),
++    0,    363,   4, 190,   1,   0,   0,   0,   0, '2d6'  , 20),
+ ('& Halberd^ (%P2,%P3)'                            ,  22, '/',%X'00000000',
+-    0,    430,   5, 190,   1,   0,   0,   0,   0, '3d4'  , 17),
++    0,    430,   5, 190,   1,   0,   0,   0,   0, '3d4'  , 22),
+ ('& Lucerne Hammer^ (%P2,%P3)'                     ,  22, '/',%X'00000000',
+     0,    376,   6, 120,   1,   0,   0,   0,   0, '2d5'  , 11),
+ ('& Pike^ (%P2,%P3)'                               ,  22, '/',%X'00000000',
+-    0,    358,   7, 160,   1,   0,   0,   0,   0, '2d5'  , 12),
++    0,    358,   7, 160,   1,   0,   0,   0,   0, '2d5'  , 15),
+ ('& Spear^ (%P2,%P3)'                              ,  22, '/',%X'00000000',
+     0,     36,   8,  50,   1,   0,   0,   0,   0, '1d6'  ,  5),
+ ('& Lance^ (%P2,%P3)'                              ,  22, '/',%X'00000000',
+@@ -896,15 +904,15 @@
+ ('& Short Bow^ (%P2)'                              ,  20, '}',%X'00000000',
+     2,     50,   1,  30,   1,   0,   0,   0,   0, '0d0'  ,  3),
+ ('& Long Bow^ (%P2)'                               ,  20, '}',%X'00000000',
+-    3,    120,   2,  40,   1,   0,   0,   0,   0, '0d0'  ,  8),
++    3,    120,   2,  40,   1,   0,   0,   0,   0, '0d0'  , 10),
+ ('& Composite Bow^ (%P2)'                          ,  20, '}',%X'00000000',
+-    4,    240,   3,  40,   1,   0,   0,   0,   0, '0d0'  , 20),
++    4,    240,   3,  40,   1,   0,   0,   0,   0, '0d0'  , 40),
+ ('& Light Crossbow^ (%P2)'                         ,  20, '}',%X'00000000',
+-    5,    140,  10, 110,   1,   0,   0,   0,   0, '0d0'  , 12),
++    5,    140,  10, 110,   1,   0,   0,   0,   0, '0d0'  , 15),
+ ('& Heavy Crossbow^ (%P2)'                         ,  20, '}',%X'00000000',
+-    6,    300,  11, 200,   1,   0,   0,   0,   0, '1d1'  , 24),
++    6,    300,  11, 200,   1,   0,   0,   0,   0, '1d1'  , 30),
+ ('& Sling^ (%P2)'                                  ,  20, '}',%X'00000000',
+-    1,      5,  20,   5,   1,   0,   0,   0,   0, '0d0'  ,  0),
++    1,      5,  20,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
+ ('& Arrow~^ (%P2,%P3)'                             ,  12, '{',%X'00000000',
+     0,      1,   1,   2,   1,   0,   0,   0,   0, '1d4'  ,  2),
+ ('& Bolt~^ (%P2,%P3)'                              ,  11, '{',%X'00000000',
+@@ -922,11 +930,11 @@
+ ('& Orcish Pick^ (%P1) (%P2,%P3)'                  ,  25, '\',%X'20000000',
+     2,    500,   2, 180,   1,   0,   0,   0,   0, '1d3'  , 20),
+ ('& Dwarven Pick^ (%P1) (%P2,%P3)'                 ,  25, '\',%X'20000000',
+-    3,   1200,   3, 200,   1,   0,   0,   0,   0, '1d4'  , 40),
++    3,   1200,   3, 200,   1,   0,   0,   0,   0, '1d4'  , 50),
+ ('& Gnomish Shovel^ (%P1) (%P2,%P3)'               ,  25, '\',%X'20000000',
+-    1,    100,   5,  50,   1,   0,   0,   0,   0, '1d2'  , 15),
++    1,    100,   5,  50,   1,   0,   0,   0,   0, '1d2'  , 20),
+ ('& Dwarven Shovel^ (%P1) (%P2,%P3)'               ,  25, '\',%X'20000000',
+-    2,    250,   6, 120,   1,   0,   0,   0,   0, '1d3'  , 30),
++    2,    250,   6, 120,   1,   0,   0,   0,   0, '1d3'  , 40),
+ ('& Pair of Soft Leather Shoes^ [%P6,%P4]'         ,  30, ']',%X'00000000',
+     0,      4,   1,   5,   1,   0,   0,   1,   0, '0d0'  ,  1),
+ ('& Pair of Soft Leather Boots^ [%P6,%P4]'         ,  30, ']',%X'00000000',
+@@ -940,15 +948,15 @@
+ ('& Metal Cap^ [%P6,%P4]'                          ,  33, ']',%X'00000000',
+     0,     30,   3,  20,   1,   0,   0,   3,   0, '1d1'  ,  7),
+ ('& Iron Helm^ [%P6,%P4]'                          ,  33, ']',%X'00000000',
+-    0,     75,   4,  75,   1,   0,   0,   5,   0, '1d3'  , 12),
++    0,     75,   4,  75,   1,   0,   0,   5,   0, '1d3'  , 20),
+ ('& Steel Helm^ [%P6,%P4]'                         ,  33, ']',%X'00000000',
+-    0,    200,   5,  60,   1,   0,   0,   6,   0, '1d3'  , 30),
++    0,    200,   5,  60,   1,   0,   0,   6,   0, '1d3'  , 40),
+ ('& Silver Crown^ (%P1)'                           ,  33, ']',%X'00000000',
+-    0,    250,   6,  20,   1,   0,   0,   0,   0, '1d1'  , 34),
++    0,    250,   6,  20,   1,   0,   0,   0,   0, '1d1'  , 44),
+ ('& Golden Crown^ (%P1)'                           ,  33, ']',%X'00000000',
+-    0,    500,   7,  30,   1,   0,   0,   0,   0, '1d1'  , 37),
++    0,    500,   7,  30,   1,   0,   0,   0,   0, '1d1'  , 47),
+ ('& Jewel Encrusted Crown^ (%P1)'                  ,  33, ']',%X'00000000',
+-    0,   1000,   8,  40,   1,   0,   0,   0,   0, '1d1'  , 40),
++    0,   1000,   8,  40,   1,   0,   0,   0,   0, '1d1'  , 50),
+ ('& Robe^ [%P6,%P4]'                               ,  36, '(',%X'00000000',
+     0,      4,   1,  20,   1,   0,   0,   2,   0, '0d0'  ,  1),
+ ('Soft Leather Armor^ [%P6,%P4]'                   ,  36, '(',%X'00000000',
+@@ -968,57 +976,57 @@
+ ('Leather Scale Mail^ [%P6,%P4]'                   ,  36, '(',%X'00000000',
+     0,    330,   9, 140,   1,  -1,   0,  11,   0, '1d1'  , 14),
+ ('Metal Scale Mail^ [%P6,%P4]'                     ,  35, '[',%X'00000000',
+-    0,    430,   1, 250,   1,  -2,   0,  13,   0, '1d4'  , 17),
++    0,    430,   1, 250,   1,  -2,   0,  13,   0, '1d4'  , 24),
+ ('Chain Mail^ [%P6,%P4]'                           ,  35, '[',%X'00000000',
+-    0,    530,   2, 220,   1,  -2,   0,  14,   0, '1d4'  , 19),
++    0,    530,   2, 220,   1,  -2,   0,  14,   0, '1d4'  , 26),
+ ('Rusty Chain Mail^ [%P6,%P4]'                     ,  35, '[',%X'00000000',
+-    0,      0,   3, 200,   1,  -5,   0,  14,  -8, '1d4'  , 19),
++    0,      0,   3, 200,   1,  -5,   0,  14,  -8, '1d4'  , 26),
+ ('Double Chain Mail^ [%P6,%P4]'                    ,  35, '[',%X'00000000',
+-    0,    630,   4, 260,   1,  -2,   0,  15,   0, '1d4'  , 22),
++    0,    630,   4, 260,   1,  -2,   0,  15,   0, '1d4'  , 28),
+ ('Augmented Chain Mail^ [%P6,%P4]'                 ,  35, '[',%X'00000000',
+-    0,    675,   5, 270,   1,  -2,   0,  16,   0, '1d4'  , 25),
++    0,    675,   5, 270,   1,  -2,   0,  16,   0, '1d4'  , 30),
+ ('Bar Chain Mail^ [%P6,%P4]'                       ,  35, '[',%X'00000000',
+-    0,    720,   6, 280,   1,  -2,   0,  18,   0, '1d4'  , 27),
++    0,    720,   6, 280,   1,  -2,   0,  18,   0, '1d4'  , 34),
+ ('Metal Brigandine Armor^ [%P6,%P4]'               ,  35, '[',%X'00000000',
+-    0,    775,   7, 290,   1,  -3,   0,  19,   0, '1d4'  , 29),
++    0,    775,   7, 290,   1,  -3,   0,  19,   0, '1d4'  , 36),
+ ('Laminated Armor^ [%P6,%P4]'                      ,  35, '[',%X'00000000',
+-    0,    825,   8, 300,   1,  -3,   0,  20,   0, '1d4'  , 32),
++    0,    825,   8, 300,   1,  -3,   0,  20,   0, '1d4'  , 38),
+ ('Partial Plate Armor^ [%P6,%P4]'                  ,  35, '[',%X'00000000',
+-    0,    900,   9, 260,   1,  -3,   0,  22,   0, '1d6'  , 33),
++    0,    900,   9, 260,   1,  -3,   0,  22,   0, '1d6'  , 42),
+ ('Metal Lamellar Armor^ [%P6,%P4]'                 ,  35, '[',%X'00000000',
+-    0,    950,  10, 340,   1,  -3,   0,  23,   0, '1d6'  , 34),
++    0,    950,  10, 340,   1,  -3,   0,  23,   0, '1d6'  , 44),
+ ('Full Plate Armor^ [%P6,%P4]'                     ,  35, '[',%X'00000000',
+-    0,   1050,  11, 380,   1,  -3,   0,  25,   0, '2d4'  , 36),
++    0,   1050,  11, 380,   1,  -3,   0,  25,   0, '2d4'  , 48),
+ ('Ribbed Plate Armor^ [%P6,%P4]'                   ,  35, '[',%X'00000000',
+-    0,   1200,  12, 380,   1,  -3,   0,  28,   0, '2d4'  , 40),
++    0,   1200,  12, 380,   1,  -3,   0,  28,   0, '2d4'  , 50),
+ ('& Cloak^ [%P6,%P4]'                              ,  32, '(',%X'00000000',
+     0,      3,   1,  10,   1,   0,   0,   1,   0, '0d0'  ,  1),
+ ('& Set of Leather Gloves^ [%P6,%P4]'              ,  31, ']',%X'00000000',
+     0,      3,   1,   5,   1,   0,   0,   1,   0, '0d0'  ,  1),
+ ('& Set of Gauntlets^ [%P6,%P4]'                   ,  31, ']',%X'00000000',
+-    0,     35,   2,  25,   1,   0,   0,   2,   0, '1d1'  , 10),
++    0,     35,   2,  25,   1,   0,   0,   2,   0, '1d1'  , 12),
+ ('& Small Leather Shield^ [%P6,%P4]'               ,  34, ')',%X'00000000',
+     0,     30,   1,  50,   1,   0,   0,   2,   0, '1d1'  ,  3),
+ ('& Medium Leather Shield^ [%P6,%P4]'              ,  34, ')',%X'00000000',
+-    0,     60,   2,  75,   1,   0,   0,   3,   0, '1d2'  ,  6),
++    0,     60,   2,  75,   1,   0,   0,   3,   0, '1d2'  ,  8),
+ ('& Large Leather Shield^ [%P6,%P4]'               ,  34, ')',%X'00000000',
+-    0,    120,   3, 100,   1,   0,   0,   4,   0, '1d2'  , 10),
++    0,    120,   3, 100,   1,   0,   0,   4,   0, '1d2'  , 15),
+ ('& Small Metal Shield^ [%P6,%P4]'                 ,  34, ')',%X'00000000',
+-    0,     50,   4,  65,   1,   0,   0,   3,   0, '1d2'  ,  8),
++    0,     50,   4,  65,   1,   0,   0,   3,   0, '1d2'  , 10),
+ ('& Medium Metal Shield^ [%P6,%P4]'                ,  34, ')',%X'00000000',
+-    0,    125,   5,  90,   1,   0,   0,   4,   0, '1d3'  , 14),
++    0,    125,   5,  90,   1,   0,   0,   4,   0, '1d3'  , 20),
+ ('& Large Metal Shield^ [%P6,%P4]'                 ,  34, ')',%X'00000000',
+-    0,    200,   6, 120,   1,   0,   0,   5,   0, '1d3'  , 20),
++    0,    200,   6, 120,   1,   0,   0,   5,   0, '1d3'  , 30),
+ ('& %R Ring| of Gain Strength^ (%P1)'              ,  45, '=',%X'00000001',
+-    0,    400,   1,   2,   1,   0,   0,   0,   0, '0d0'  , 20),
++    0,    400,   1,   2,   1,   0,   0,   0,   0, '0d0'  , 30),
+ ('& %R Ring| of Gain Dexterity^ (%P1)'             ,  45, '=',%X'00000002',
+-    0,    400,   2,   2,   1,   0,   0,   0,   0, '0d0'  , 20),
++    0,    400,   2,   2,   1,   0,   0,   0,   0, '0d0'  , 30),
+ ('& %R Ring| of Gain Constitution^ (%P1)'          ,  45, '=',%X'00000004',
+-    0,    400,   3,   2,   1,   0,   0,   0,   0, '0d0'  , 20),
++    0,    400,   3,   2,   1,   0,   0,   0,   0, '0d0'  , 30),
+ ('& %R Ring| of Gain Intelligence^ (%P1)'          ,  45, '=',%X'00000008',
+-    0,    350,   4,   2,   1,   0,   0,   0,   0, '0d0'  , 20),
++    0,    350,   4,   2,   1,   0,   0,   0,   0, '0d0'  , 30),
+ ('& %R Ring| of Speed^ (%P1)'                      ,  45, '=',%X'00001000',
+-    0,   3000,   7,   2,   1,   0,   0,   0,   0, '0d0'  , 40),
++    0,   3000,   7,   2,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& %R Ring| of Searching^ (%P1)'                  ,  45, '=',%X'00000040',
+     0,    250,   8,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& %R Ring| of Telportation^'                     ,  45, '=',%X'80000400',
+@@ -1032,79 +1040,87 @@
+ ('& %R Ring| of Feather Falling^'                  ,  45, '=',%X'04000000',
+     0,    200,  13,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& %R Ring| of Adornment^'                        ,  45, '=',%X'00000000',
+-    0,     20,  14,   2,   1,   0,   0,   0,   0, '0d0'  ,  5),
++    0,     20,  14,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& %R Ring| of Adornment^'                        ,  45, '=',%X'00000000',
+-    0,     30,  15,   2,   1,   0,   0,   0,   0, '0d0'  ,  5),
++    0,     30,  15,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& %R Ring| of Weakness^'                         ,  45, '=',%X'00000001',
+    -5,      0,  16,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& %R Ring| of Lordly Protection (FIRE)^'         ,  45, '=',%X'00080000',
+-    0,   1200,  17,   2,   1,   0,   0,   0,   5, '0d0'  , 40),
++    0,   1200,  17,   2,   1,   0,   0,   0,   5, '0d0'  , 50),
+ ('& %R Ring| of Lordly Protection (ACID)^'         ,  45, '=',%X'00100000',
+-    0,   1200,  18,   2,   1,   0,   0,   0,   5, '0d0'  , 40),
++    0,   1200,  18,   2,   1,   0,   0,   0,   5, '0d0'  , 50),
+ ('& %R Ring| of Lordly Protection (COLD)^'         ,  45, '=',%X'00200000',
+-    0,   1200,  19,   2,   1,   0,   0,   0,   5, '0d0'  , 40),
++    0,   1200,  19,   2,   1,   0,   0,   0,   5, '0d0'  , 50),
+ ('& %R Ring| of WOE^'                              ,  45, '=',%X'80000640',
+-   -5,      0,  20,   2,   1,   0,   0,   0,  -3, '0d0'  , 40),
++   -5,      0,  20,   2,   1,   0,   0,   0,  -3, '0d0'  , 50),
+ ('& %R Ring| of Stupidity^'                        ,  45, '=',%X'80000008',
+    -5,      0,  21,   2,   1,   0,   0,   0,   0, '0d0'  , 20),
+ ('& %R Ring| of Increase Damage^ (%P3)'            ,  45, '=',%X'00000000',
+-    0,    100,  22,   2,   1,   0,   0,   0,   0, '0d0'  , 15),
++    0,    100,  22,   2,   1,   0,   0,   0,   0, '0d0'  , 20),
+ ('& %R Ring| of Increase To-Hit^ (%P2)'            ,  45, '=',%X'00000000',
+-    0,    100,  23,   2,   1,   0,   0,   0,   0, '0d0'  , 15),
++    0,    100,  23,   2,   1,   0,   0,   0,   0, '0d0'  , 20),
+ ('& %R Ring| of Protection^ [%P4]'                 ,  45, '=',%X'00000000',
+     0,    100,  24,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& %R Ring| of Aggravate Monster^'                ,  45, '=',%X'80000200',
+     0,      0,  25,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& %R Ring| of See Invisible^'                    ,  45, '=',%X'01000000',
+-    0,    340,  26,   2,   1,   0,   0,   0,   0, '0d0'  , 30),
++    0,    340,  26,   2,   1,   0,   0,   0,   0, '0d0'  , 40),
+ ('& %R Ring| of Sustain Strength^'                 ,  45, '=',%X'00400000',
+-    1,    750,  27,   2,   1,   0,   0,   0,   0, '0d0'  , 32),
++    1,    750,  27,   2,   1,   0,   0,   0,   0, '0d0'  , 44),
+ ('& %R Ring| of Sustain Intelligence^'             ,  45, '=',%X'00400000',
+-    2,    600,  28,   2,   1,   0,   0,   0,   0, '0d0'  , 32),
++    2,    600,  28,   2,   1,   0,   0,   0,   0, '0d0'  , 44),
+ ('& %R Ring| of Sustain Wisdom^'                   ,  45, '=',%X'00400000',
+-    3,    600,  29,   2,   1,   0,   0,   0,   0, '0d0'  , 32),
++    3,    600,  29,   2,   1,   0,   0,   0,   0, '0d0'  , 44),
+ ('& %R Ring| of Sustain Constitution^'             ,  45, '=',%X'00400000',
+-    4,    750,  30,   2,   1,   0,   0,   0,   0, '0d0'  , 32),
++    4,    750,  30,   2,   1,   0,   0,   0,   0, '0d0'  , 44),
+ ('& %R Ring| of Sustain Dexterity^'                ,  45, '=',%X'00400000',
+-    5,    750,  31,   2,   1,   0,   0,   0,   0, '0d0'  , 32),
++    5,    750,  31,   2,   1,   0,   0,   0,   0, '0d0'  , 44),
+ ('& %R Ring| of Sustain Charisma^'                 ,  45, '=',%X'00400000',
+-    6,    500,  32,   2,   1,   0,   0,   0,   0, '0d0'  , 32),
+-('& %R Ring| of Slaying^'			   ,  45, '=',%X'00000000',
+-    6,   1000,  33,   2,   1,   0,   0,   0,   0, '0d0'  , 40),
++    6,    500,  32,   2,   1,   0,   0,   0,   0, '0d0'  ,  7),
++('& %R Ring| of Slaying^'                          ,  45, '=',%X'00000000',
++    6,   1000,  33,   2,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& %A Amulet| of Adornment^'                      ,  40, '"',%X'00000000',
+-    0,     20,  11,   3,   1,   0,   0,   0,   0, '0d0'  , 12),
++    0,     20,  11,   3,   1,   0,   0,   0,   0, '0d0'  , 16),
+ ('& %A Amulet| of Adornment^'                      ,  40, '"',%X'00000000',
+-    0,     30,  12,   3,   1,   0,   0,   0,   0, '0d0'  , 12),
++    0,     30,  12,   3,   1,   0,   0,   0,   0, '0d0'  , 16),
+ ('& %A Amulet| of Wisdom^ (%P1)'                   ,  40, '"',%X'00000010',
+-    0,    300,   5,   3,   1,   0,   0,   0,   0, '0d0'  , 16),
++    0,    300,   5,   3,   1,   0,   0,   0,   0, '0d0'  , 20),
+ ('& %A Amulet| of Charisma^ (%P1)'                 ,  40, '"',%X'00000020',
+-    0,    250,   6,   3,   1,   0,   0,   0,   0, '0d0'  , 16),
++    0,    250,   6,   3,   1,   0,   0,   0,   0, '0d0'  , 20),
+ ('& %A Amulet| of Searching^ (%P1)'                ,  40, '"',%X'00000040',
+     0,    250,   7,   3,   1,   0,   0,   0,   0, '0d0'  , 14),
+ ('& %A Amulet| of Telportation^'                   ,  40, '"',%X'80000400',
+-    0,      0,   8,   3,   1,   0,   0,   0,   0, '0d0'  , 15),
++    0,      0,   8,   3,   1,   0,   0,   0,   0, '0d0'  , 14),
+ ('& %A Amulet| of Slow Digestion^'                 ,  40, '"',%X'00000080',
+-    0,    200,   9,   3,   1,   0,   0,   0,   0, '0d0'  , 15),
++    0,    200,   9,   3,   1,   0,   0,   0,   0, '0d0'  , 14),
+ ('& %A Amulet| of Resist Acid^'                    ,  40, '"',%X'00100000',
+     0,    300,  10,   3,   1,   0,   0,   0,   0, '0d0'  , 24),
+ ('& %A Amulet| of the Magi^'                       ,  40, '"',%X'01800040',
+-    0,   5000,  13,   3,   1,   0,   0,   0,   3, '0d0'  , 40),
++    0,   5000,  13,   3,   1,   0,   0,   0,   3, '0d0'  , 50),
+ ('& %A Amulet| of DOOM^'                           ,  40, '"',%X'8000007F',
+-   -5,      0,  14,   3,   1,   0,   0,   0,   0, '0d0'  , 40),
++   -5,      0,  14,   3,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& Scroll~ %T| of Enchant Weapon To-Hit'          ,  70, '?',%X'00000001',
+-    0,    125, 257,   5,   1,   0,   0,   0,   0, '0d0'  ,  4),
++    0,    125, 257,   5,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& Scroll~ %T| of Enchant Weapon To-Dam'          ,  70, '?',%X'00000002',
+-    0,    125, 258,   5,   1,   0,   0,   0,   0, '0d0'  ,  4),
++    0,    125, 258,   5,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& Scroll~ %T| of Enchant Armor'                  ,  70, '?',%X'00000004',
+-    0,    125, 259,   5,   1,   0,   0,   0,   0, '0d0'  ,  4),
++    0,    125, 259,   5,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& Scroll~ %T| of Identify'                       ,  70, '?',%X'00000008',
+     0,     50, 260,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
++('& Scroll~ %T| of Identify'                       ,  70, '?',%X'00000008',
++    0,     50, 260,   5,   1,   0,   0,   0,   0, '0d0'  ,  5),
++('& Scroll~ %T| of Identify'                       ,  70, '?',%X'00000008',
++    0,     50, 260,   5,   1,   0,   0,   0,   0, '0d0'  , 10),
+ ('& Scroll~ %T| of Remove Curse'                   ,  70, '?',%X'00000010',
+-    0,    100, 261,   5,   1,   0,   0,   0,   0, '0d0'  ,  2),
++    0,    100, 261,   5,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& Scroll~ %T| of Light'                          ,  70, '?',%X'00000020',
+     0,     15, 262,   5,   1,   0,   0,   0,   0, '0d0'  ,  0),
++('& Scroll~ %T| of Light'                          ,  70, '?',%X'00000020',
++    0,     15, 262,   5,   1,   0,   0,   0,   0, '0d0'  ,  3),
++('& Scroll~ %T| of Light'                          ,  70, '?',%X'00000020',
++    0,     15, 262,   5,   1,   0,   0,   0,   0, '0d0'  ,  7),
+ ('& Scroll~ %T| of Summon Monster'                 ,  70, '?',%X'00000040',
+-    0,      0, 263,   5,   1,   0,   0,   0,   0, '0d0'  ,  2),
++    0,      0, 263,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
+ ('& Scroll~ %T| of Phase Door'                     ,  70, '?',%X'00000080',
+     0,     15, 264,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
+ ('& Scroll~ %T| of Teleport'                       ,  70, '?',%X'00000100',
+@@ -1118,21 +1134,29 @@
+ ('& Scroll~ %T| of Sleep Monster'                  ,  70, '?',%X'00001000',
+     0,     35, 269,   5,   1,   0,   0,   0,   0, '0d0'  ,  5),
+ ('& Scroll~ %T| of Rune of Protection'             ,  70, '?',%X'00002000',
+-    0,    500, 270,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
++    0,    500, 270,   5,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& Scroll~ %T| of Treasure Detection'             ,  70, '?',%X'00004000',
+     0,     15, 271,   5,   1,   0,   0,   0,   0, '0d0'  ,  0),
+ ('& Scroll~ %T| of Object Detection'               ,  70, '?',%X'00008000',
+     0,     15, 272,   5,   1,   0,   0,   0,   0, '0d0'  ,  0),
+ ('& Scroll~ %T| of Trap Detection'                 ,  70, '?',%X'00010000',
+-    0,     35, 273,   5,   1,   0,   0,   0,   0, '0d0'  ,  7),
++    0,     35, 273,   5,   1,   0,   0,   0,   0, '0d0'  ,  5),
++('& Scroll~ %T| of Trap Detection'                 ,  70, '?',%X'00010000',
++    0,     35, 273,   5,   1,   0,   0,   0,   0, '0d0'  ,  8),
++('& Scroll~ %T| of Trap Detection'                 ,  70, '?',%X'00010000',
++    0,     35, 273,   5,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& Scroll~ %T| of Door/Stair Location'            ,  70, '?',%X'00020000',
+-    0,     35, 274,   5,   1,   0,   0,   0,   0, '0d0'  ,  7),
++    0,     35, 274,   5,   1,   0,   0,   0,   0, '0d0'  ,  5),
++('& Scroll~ %T| of Door/Stair Location'            ,  70, '?',%X'00020000',
++    0,     35, 274,   5,   1,   0,   0,   0,   0, '0d0'  , 10),
++('& Scroll~ %T| of Door/Stair Location'            ,  70, '?',%X'00020000',
++    0,     35, 274,   5,   1,   0,   0,   0,   0, '0d0'  , 15),
+ ('& Scroll~ %T| of Mass Genocide'                  ,  70, '?',%X'00040000',
+-    0,   1000, 275,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
++    0,   1000, 275,   5,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& Scroll~ %T| of Detect Invisible'               ,  70, '?',%X'00080000',
+-    0,     15, 276,   5,   1,   0,   0,   0,   0, '0d0'  ,  3),
++    0,     15, 276,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
+ ('& Scroll~ %T| of Aggravate Monster'              ,  70, '?',%X'00100000',
+-    0,      0, 277,   5,   1,   0,   0,   0,   0, '0d0'  ,  2),
++    0,      0, 277,   5,   1,   0,   0,   0,   0, '0d0'  ,  5),
+ ('& Scroll~ %T| of Trap Creation'                  ,  70, '?',%X'00200000',
+     0,      0, 278,   5,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& Scroll~ %T| of Trap/Door Destruction'          ,  70, '?',%X'00400000',
+@@ -1140,61 +1164,61 @@
+ ('& Scroll~ %T| of Door Creation'                  ,  70, '?',%X'00800000',
+     0,    100, 280,   5,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& Scroll~ %T| of Recharging'                     ,  70, '?',%X'01000000',
+-    0,    200, 281,   5,   1,   0,   0,   0,   0, '0d0'  , 20),
++    0,    200, 281,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
+ ('& Scroll~ %T| of Genocide'                       ,  70, '?',%X'02000000',
+-    0,    750, 282,   5,   1,   0,   0,   0,   0, '0d0'  , 25),
++    0,    750, 282,   5,   1,   0,   0,   0,   0, '0d0'  , 35),
+ ('& Scroll~ %T| of Darkness'                       ,  70, '?',%X'04000000',
+-    0,      0, 283,   5,   1,   0,   0,   0,   0, '0d0'  ,  3),
++    0,      0, 283,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
+ ('& Scroll~ %T| of Protection from Evil'           ,  70, '?',%X'08000000',
+-    0,     50, 284,   5,   1,   0,   0,   0,   0, '0d0'  , 20),
++    0,     50, 284,   5,   1,   0,   0,   0,   0, '0d0'  , 30),
+ ('& Scroll~ %T| of Create Food'                    ,  70, '?',%X'10000000',
+-    0,     10, 285,   5,   1,   0,   0,   0,   0, '0d0'  ,  4),
++    0,     10, 285,   5,   1,   0,   0,   0,   0, '0d0'  ,  5),
+ ('& Scroll~ %T| of Dispell Undead'                 ,  70, '?',%X'20000000',
+-    0,    200, 286,   5,   1,   0,   0,   0,   0, '0d0'  , 30),
++    0,    200, 286,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
+ ('& Scroll~ %T| of *Enchant Weapon*'               ,  71, '?',%X'00000001',
+-    0,    500, 257,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
++    0,    500, 257,   5,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& Scroll~ %T| of Curse Weapon'                   ,  71, '?',%X'00000002',
+-    0,      0, 258,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
++    0,      0, 258,   5,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& Scroll~ %T| of *Enchant Armor*'                ,  71, '?',%X'00000004',
+-    0,    500, 259,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
++    0,    500, 259,   5,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& Scroll~ %T| of Curse Armor'                    ,  71, '?',%X'00000008',
+-    0,      0, 260,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
++    0,      0, 260,   5,   1,   0,   0,   0,   0, '0d0'  , 50),
+ ('& Scroll~ %T| of Summon Undead'                  ,  71, '?',%X'00000010',
+-    0,      0, 261,   5,   1,   0,   0,   0,   0, '0d0'  , 25),
++    0,      0, 261,   5,   1,   0,   0,   0,   0, '0d0'  , 15),
+ ('& Scroll~ %T| of Blessing'                       ,  71, '?',%X'00000020',
+-    0,     15, 262,   5,   1,   0,   0,   0,   0, '0d0'  ,  3),
++    0,     15, 262,   5,   1,   0,   0,   0,   0, '0d0'  ,  1),
+ ('& Scroll~ %T| of Holy Chant'                     ,  71, '?',%X'00000040',
+     0,     40, 263,   5,   1,   0,   0,   0,   0, '0d0'  , 12),
+ ('& Scroll~ %T| of Holy Prayer'                    ,  71, '?',%X'00000080',
+     0,     80, 264,   5,   1,   0,   0,   0,   0, '0d0'  , 24),
+ ('& Scroll~ %T| of Word-of-Recall'                 ,  71, '?',%X'00000100',
+-    0,    150, 265,   5,   1,   0,   0,   0,   0, '0d0'  , 10),
++    0,    150, 265,   5,   1,   0,   0,   0,   0, '0d0'  ,  5),
+ ('& Scroll~ %T| of *Destruction*'                  ,  71, '?',%X'00000200',
+     0,    250, 266,   5,   1,   0,   0,   0,   0, '0d0'  , 40),
+ ('& %C Potion~| of Gain Strength'                  ,  75, '!',%X'00000001',
+-    0,    200, 257,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
++    0,    200, 257,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Poison'                         ,  75, '!',%X'00000002',
+     0,      0, 258,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
+ ('& %C Potion~| of Restore Strength'               ,  75, '!',%X'00000004',
+-    0,    300, 259,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,    300, 259,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Gain Intelligence'              ,  75, '!',%X'00000008',
+-    0,    300, 260,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
++    0,    300, 260,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Lose Intelligence'              ,  75, '!',%X'00000010',
+-    0,      0, 261,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
++    0,      0, 261,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Restore Intelligence'           ,  75, '!',%X'00000020',
+-    0,    300, 262,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,    300, 262,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Gain Wisdom'                    ,  75, '!',%X'00000040',
+-    0,    300, 263,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
++    0,    300, 263,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Lose Wisdom'                    ,  75, '!',%X'00000080',
+-    0,      0, 264,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
++    0,      0, 264,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Restore Wisdom'                 ,  75, '!',%X'00000100',
+-    0,    300, 265,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,    300, 265,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Charisma'                       ,  75, '!',%X'00000200',
+-    0,    300, 266,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
++    0,    300, 266,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Ugliness'                       ,  75, '!',%X'00000400',
+-    0,      0, 267,   4,   1,   0,   0,   0,   0, '1d1'  ,  1),
++    0,      0, 267,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Restore Charisma'               ,  75, '!',%X'00000800',
+-    0,    300, 268,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
++    0,    300, 268,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Cure Light Wounds'              ,  75, '!',%X'10001000',
+    50,     15, 269,   4,   1,   0,   0,   0,   0, '1d1'  ,  0),
+ ('& %C Potion~| of Cure Light Wounds'              ,  75, '!',%X'10001000',
+@@ -1202,15 +1226,15 @@
+ ('& %C Potion~| of Cure Light Wounds'              ,  75, '!',%X'10001000',
+    50,     15, 269,   4,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %C Potion~| of Cure Serious Wounds'            ,  75, '!',%X'30002000',
+-  100,     40, 270,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++  100,     40, 270,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
+ ('& %C Potion~| of Cure Critical Wounds'           ,  75, '!',%X'70004000',
+-  100,    100, 271,   4,   1,   0,   0,   0,   0, '1d1'  , 10),
++  100,    100, 271,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
+ ('& %C Potion~| of Healing'                        ,  75, '!',%X'70008000',
+-  200,    200, 272,   4,   1,   0,   0,   0,   0, '1d1'  , 20),
++  200,    200, 272,   4,   1,   0,   0,   0,   0, '1d1'  , 12),
+ ('& %C Potion~| of Gain Constitution'              ,  75, '!',%X'00010000',
+-    0,    300, 273,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,    300, 273,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Gain Experience'                ,  75, '!',%X'00020000',
+-    0,   2500, 274,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
++    0,   2500, 274,   4,   1,   0,   0,   0,   0, '1d1'  , 50),
+ ('& %C Potion~| of Sleep'                          ,  75, '!',%X'10040000',
+   100,      0, 275,   4,   1,   0,   0,   0,   0, '1d1'  ,  0),
+ ('& %C Potion~| of Blindness'                      ,  75, '!',%X'00080000',
+@@ -1230,91 +1254,91 @@
+ ('& Clear Potion~| of Water'                       ,  75, '!',%X'00000000',
+   200,      0, 283,   4,   1,   0,   0,   0,   0, '1d1'  ,  0),
+ ('& %C Potion~| of Gain Dexterity'                 ,  75, '!',%X'02000000',
+-    0,    300, 284,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,    300, 284,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| of Restore Dexterity'              ,  75, '!',%X'04000000',
+-    0,    300, 285,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,    300, 285,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Restore Constitution'           ,  75, '!',%X'68000000',
+-    0,    300, 286,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,    300, 286,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Learning'                       ,  76, '!',%X'00000001',
+-    0,    200, 287,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
++    0,    200, 287,   4,   1,   0,   0,   0,   0, '1d1'  , 45),
+ ('& %C Potion~| of Lose Memories'                  ,  76, '!',%X'00000002',
+-    0,      0, 288,   4,   1,   0,   0,   0,   0, '1d1'  , 20),
++    0,      0, 288,   4,   1,   0,   0,   0,   0, '1d1'  , 10),
+ ('& %C Potion~| of Salt Water'                     ,  76, '!',%X'00000004',
+     0,      0, 289,   4,   1,   0,   0,   0,   0, '1d1'  ,  0),
+ ('& %C Potion~| of Invulnerability'                ,  76, '!',%X'00000008',
+-    0,    250, 290,   4,   1,   0,   0,   0,   0, '1d1'  , 30),
++    0,    250, 290,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Heroism'                        ,  76, '!',%X'00000010',
+     0,     35, 291,   4,   1,   0,   0,   0,   0, '1d1'  ,  1),
+ ('& %C Potion~| of Super Heroism'                  ,  76, '!',%X'00000020',
+-    0,    100, 292,   4,   1,   0,   0,   0,   0, '1d1'  , 20),
++    0,    100, 292,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
+ ('& %C Potion~| of Boldliness'                     ,  76, '!',%X'00000040',
+     0,     10, 293,   4,   1,   0,   0,   0,   0, '1d1'  ,  1),
+ ('& %C Potion~| of Restore Life Levels'            ,  76, '!',%X'00000080',
+     0,    400, 294,   4,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %C Potion~| of Resist Heat'                    ,  76, '!',%X'00000100',
+-    0,     30, 295,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,     30, 295,   4,   1,   0,   0,   0,   0, '1d1'  ,  1),
+ ('& %C Potion~| of Resist Cold'                    ,  76, '!',%X'00000200',
+-    0,     30, 296,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
++    0,     30, 296,   4,   1,   0,   0,   0,   0, '1d1'  ,  1),
+ ('& %C Potion~| of Detect Invisible'               ,  76, '!',%X'00000400',
+-    0,     50, 297,   4,   1,   0,   0,   0,   0, '1d1'  ,  4),
++    0,     50, 297,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
+ ('& %C Potion~| of Slow Poison'                    ,  76, '!',%X'00000800',
+     0,     25, 298,   4,   1,   0,   0,   0,   0, '1d1'  ,  1),
+ ('& %C Potion~| of Neutralize Poison'              ,  76, '!',%X'00001000',
+-    0,     75, 299,   4,   1,   0,   0,   0,   0, '1d1'  ,  7),
++    0,     75, 299,   4,   1,   0,   0,   0,   0, '1d1'  ,  5),
+ ('& %C Potion~| of Restore Mana'                   ,  76, '!',%X'00002000',
+-    0,     35, 300,   4,   1,   0,   0,   0,   0, '1d1'  ,  4),
++    0,     35, 300,   4,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %C Potion~| Infra-Vision'                      ,  76, '!',%X'00004000',
+-    0,     20, 301,   4,   1,   0,   0,   0,   0, '1d1'  ,  4),
++    0,     20, 301,   4,   1,   0,   0,   0,   0, '1d1'  ,  3),
+ ('& Flask~ of oil'                                 ,  77, '!',%X'00040000',
+  7500,      3, 257,  10,   1,   0,   0,   0,   0, '2d6'  ,  1),
+ ('& %M Wand| of Light^ (%P1 charges)'              ,  65, '-',%X'00000001',
+     0,    200,   1,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %M Wand| of Lightning Bolts^ (%P1 charges)'    ,  65, '-',%X'00000002',
+-    0,    600,   2,  10,   1,   0,   0,   0,   0, '1d1'  ,  9),
++    0,    600,   2,  10,   1,   0,   0,   0,   0, '1d1'  , 15),
+ ('& %M Wand| of Frost Bolts^ (%P1 charges)'        ,  65, '-',%X'00000004',
+-    0,    800,   3,  10,   1,   0,   0,   0,   0, '1d1'  , 12),
++    0,    800,   3,  10,   1,   0,   0,   0,   0, '1d1'  , 20),
+ ('& %M Wand| of Fire Bolts^ (%P1 charges)'         ,  65, '-',%X'00000008',
+-    0,   1000,   4,  10,   1,   0,   0,   0,   0, '1d1'  , 20),
++    0,   1000,   4,  10,   1,   0,   0,   0,   0, '1d1'  , 30),
+ ('& %M Wand| of Stone-to-Mud^ (%P1 charges)'       ,  65, '-',%X'00000010',
+-    0,    300,   5,  10,   1,   0,   0,   0,   0, '1d1'  , 10),
++    0,    300,   5,  10,   1,   0,   0,   0,   0, '1d1'  , 12),
+ ('& %M Wand| of Polymorph^ (%P1 charges)'          ,  65, '-',%X'00000020',
+-    0,    400,   6,  10,   1,   0,   0,   0,   0, '1d1'  , 10),
++    0,    400,   6,  10,   1,   0,   0,   0,   0, '1d1'  , 20),
+ ('& %M Wand| of Heal Monster^ (%P1 charges)'       ,  65, '-',%X'00000040',
+-    0,      0,   7,  10,   1,   0,   0,   0,   0, '1d1'  ,  7),
++    0,      0,   7,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %M Wand| of Haste Monster^ (%P1 charges)'      ,  65, '-',%X'00000080',
+-    0,      0,   8,  10,   1,   0,   0,   0,   0, '1d1'  ,  7),
++    0,      0,   8,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %M Wand| of Slow Monster^ (%P1 charges)'       ,  65, '-',%X'00000100',
+-    0,    500,   9,  10,   1,   0,   0,   0,   0, '1d1'  ,  7),
++    0,    500,   9,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %M Wand| of Confuse Monster^ (%P1 charges)'    ,  65, '-',%X'00000200',
+-    0,    400,  10,  10,   1,   0,   0,   0,   0, '1d1'  ,  7),
++    0,    400,  10,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %M Wand| of Sleep Monster^ (%P1 charges)'      ,  65, '-',%X'00000400',
+     0,    500,  11,  10,   1,   0,   0,   0,   0, '1d1'  ,  7),
+ ('& %M Wand| of Drain Life^ (%P1 charges)'         ,  65, '-',%X'00000800',
+-    0,   1200,  12,  10,   1,   0,   0,   0,   0, '1d1'  , 30),
++    0,   1200,  12,  10,   1,   0,   0,   0,   0, '1d1'  , 50),
+ ('& %M Wand| of Trap/Door destruction^ (%P1 charges)',  65, '-',%X'00001000',
+-    0,    100,  13,  10,   1,   0,   0,   0,   0, '1d1'  , 11),
++    0,    100,  13,  10,   1,   0,   0,   0,   0, '1d1'  , 12),
+ ('& %M Wand| of Magic Missle^ (%P1 charges)'       ,  65, '-',%X'00002000',
+     0,    200,  14,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %M Wand| of Wall Building^ (%P1 charges)'      ,  65, '-',%X'00004000',
+-    0,    400,  15,  10,   1,   0,   0,   0,   0, '1d1'  , 17),
++    0,    400,  15,  10,   1,   0,   0,   0,   0, '1d1'  , 25),
+ ('& %M Wand| of Clone Monster^ (%P1 charges)'      ,  65, '-',%X'00008000',
+     0,      0,  16,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %M Wand| of Teleport Away^ (%P1 charges)'      ,  65, '-',%X'00010000',
+-    0,    350,  17,  10,   1,   0,   0,   0,   0, '1d1'  ,  9),
++    0,    350,  17,  10,   1,   0,   0,   0,   0, '1d1'  , 20),
+ ('& %M Wand| of Disarming^ (%P1 charges)'          ,  65, '-',%X'00020000',
+     0,    700,  18,  10,   1,   0,   0,   0,   0, '1d1'  , 20),
+ ('& %M Wand| of Lightning Balls^ (%P1 charges)'    ,  65, '-',%X'00040000',
+-    0,   1200,  19,  10,   1,   0,   0,   0,   0, '1d1'  , 30),
++    0,   1200,  19,  10,   1,   0,   0,   0,   0, '1d1'  , 35),
+ ('& %M Wand| of Cold Balls^ (%P1 charges)'         ,  65, '-',%X'00080000',
+-    0,   1500,  20,  10,   1,   0,   0,   0,   0, '1d1'  , 34),
++    0,   1500,  20,  10,   1,   0,   0,   0,   0, '1d1'  , 40),
+ ('& %M Wand| of Fire Balls^ (%P1 charges)'         ,  65, '-',%X'00100000',
+-    0,   1800,  21,  10,   1,   0,   0,   0,   0, '1d1'  , 38),
++    0,   1800,  21,  10,   1,   0,   0,   0,   0, '1d1'  , 50),
+ ('& %M Wand| of Stinking Cloud^ (%P1 charges)'     ,  65, '-',%X'00200000',
+     0,    400,  21,  10,   1,   0,   0,   0,   0, '1d1'  ,  5),
+ ('& %M Wand| of Acid Balls^ (%P1 charges)'         ,  65, '-',%X'00400000',
+-    0,   1650,  21,  10,   1,   0,   0,   0,   0, '1d1'  , 37),
++    0,   1650,  21,  10,   1,   0,   0,   0,   0, '1d1'  , 48),
+ ('& %M Wand| of Wonder^ (%P1 charges)'             ,  65, '-',%X'00800000',
+-    0,    250,  22,  10,   1,   0,   0,   0,   0, '1d1'  ,  7),
++    0,    250,  22,  10,   1,   0,   0,   0,   0, '1d1'  ,  2),
+ ('& %W Staff| of Light^ (%P1 charges)'             ,  55, '_',%X'00000001',
+     0,    250,   1,  50,   1,   0,   0,   0,   0, '1d2'  ,  5),
+ ('& %W Staff| of Door/Stair Location^ (%P1 charges)',  55, '_',%X'00000002',
+@@ -1326,19 +1350,19 @@
+ ('& %W Staff| of Object Location^ (%P1 charges)'   ,  55, '_',%X'00000010',
+     0,    200,   5,  50,   1,   0,   0,   0,   0, '1d2'  ,  5),
+ ('& %W Staff| of Teleportation^ (%P1 charges)'     ,  55, '_',%X'00000020',
+-    0,    400,   6,  50,   1,   0,   0,   0,   0, '1d2'  , 18),
++    0,    400,   6,  50,   1,   0,   0,   0,   0, '1d2'  , 20),
+ ('& %W Staff| of Earthquakes^ (%P1 charges)'       ,  55, '_',%X'00000040',
+     0,    350,   7,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
+ ('& %W Staff| of Summoning^ (%P1 charges)'         ,  55, '_',%X'00000080',
+-    0,      0,   8,  50,   1,   0,   0,   0,   0, '1d2'  ,  9),
+-('& %W Staff| of Genocide^ (%P1 charges)'          ,  55, '_',%X'00000100',
+-    0,   3000,   9,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
++    0,      0,   8,  50,   1,   0,   0,   0,   0, '1d2'  , 10),
++('& %W Staff| of Summoning^ (%P1 charges)'         ,  55, '_',%X'00000080',
++    0,      0,   8,  50,   1,   0,   0,   0,   0, '1d2'  , 50),
+ ('& %W Staff| of *Destruction*^ (%P1 charges)'     ,  55, '_',%X'00000200',
+-    0,   2500,  10,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
++    0,   2500,  10,  50,   1,   0,   0,   0,   0, '1d2'  , 50),
+ ('& %W Staff| of Starlite^ (%P1 charges)'          ,  55, '_',%X'00000400',
+     0,    800,  11,  50,   1,   0,   0,   0,   0, '1d2'  , 20),
+ ('& %W Staff| of Haste Monsters^ (%P1 charges)'    ,  55, '_',%X'00000800',
+-    0,      0,  12,  50,   1,   0,   0,   0,   0, '1d2'  ,  7),
++    0,      0,  12,  50,   1,   0,   0,   0,   0, '1d2'  , 10),
+ ('& %W Staff| of Slow Monsters^ (%P1 charges)'     ,  55, '_',%X'00001000',
+     0,    800,  13,  50,   1,   0,   0,   0,   0, '1d2'  , 10),
+ ('& %W Staff| of Sleep Monsters^ (%P1 charges)'    ,  55, '_',%X'00002000',
+@@ -1348,21 +1372,21 @@
+ ('& %W Staff| of Detect Invisible^ (%P1 charges)'  ,  55, '_',%X'00008000',
+     0,    200,  16,  50,   1,   0,   0,   0,   0, '1d2'  ,  5),
+ ('& %W Staff| of Speed^ (%P1 charges)'             ,  55, '_',%X'00010000',
+-    0,    800,  17,  50,   1,   0,   0,   0,   0, '1d2'  , 30),
++    0,    800,  17,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
+ ('& %W Staff| of Slowness^ (%P1 charges)'          ,  55, '_',%X'00020000',
+-    0,      0,  18,  50,   1,   0,   0,   0,   0, '1d2'  , 30),
++    0,      0,  18,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
+ ('& %W Staff| of Mass Polymorph^ (%P1 charges)'    ,  55, '_',%X'00040000',
+-    0,    750,  19,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
++    0,    750,  19,  50,   1,   0,   0,   0,   0, '1d2'  , 46),
+ ('& %W Staff| of Remove Curse^ (%P1 charges)'      ,  55, '_',%X'00080000',
+-    0,    500,  20,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
++    0,    500,  20,  50,   1,   0,   0,   0,   0, '1d2'  , 47),
+ ('& %W Staff| of Detect Evil^ (%P1 charges)'       ,  55, '_',%X'00100000',
+-    0,    350,  21,  50,   1,   0,   0,   0,   0, '1d2'  , 10),
++    0,    350,  21,  50,   1,   0,   0,   0,   0, '1d2'  , 20),
+ ('& %W Staff| of Curing^ (%P1 charges)'            ,  55, '_',%X'00200000',
+-    0,   1000,  22,  50,   1,   0,   0,   0,   0, '1d2'  , 15),
++    0,   1000,  22,  50,   1,   0,   0,   0,   0, '1d2'  , 25),
+ ('& %W Staff| of Dispell Evil^ (%P1 charges)'      ,  55, '_',%X'00400000',
+-    0,   1200,  23,  50,   1,   0,   0,   0,   0, '1d2'  , 36),
+-('& %W Staff| of Mass Genocide^ (%P1 charges)'     ,  55, '_',%X'00800000',
+-    0,   5000,  24,  50,   1,   0,   0,   0,   0, '1d2'  , 40),
++    0,   1200,  23,  50,   1,   0,   0,   0,   0, '1d2'  , 49),
++('& %W Staff| of Darkness^ (%P1 charges)'          ,  55, '_',%X'01000000',
++    0,      0,  25,  50,   1,   0,   0,   0,   0, '1d2'  , 50),
+ ('& %W Staff| of Darkness^ (%P1 charges)'          ,  55, '_',%X'01000000',
+     0,      0,  25,  50,   1,   0,   0,   0,   0, '1d2'  ,  5),
+ ('& Book of Magic Spells [Beginners-Magik]'        ,  90, '?',%X'0000007F',
+@@ -1382,17 +1406,17 @@
+ ('& Holy Book of Prayers [Exorcism and Dispelling]',  91, '?',%X'7E000000',
+     0,    900, 261,  30,   1,-100,   0,   0,   0, '1d1'  , 40),
+ ('& Small wooden chest'                            ,   2, '&',%X'0F000000',
+-    0,     20,   1, 250,   1,   0,   0,   0,   0, '2d3'  ,  5),
++    0,     20,   1, 250,   1,   0,   0,   0,   0, '2d3'  ,  7),
+ ('& Large wooden chest'                            ,   2, '&',%X'15000000',
+-    0,     60,   4, 500,   1,   0,   0,   0,   0, '2d5'  , 10),
++    0,     60,   4, 500,   1,   0,   0,   0,   0, '2d5'  , 15),
+ ('& Small iron chest'                              ,   2, '&',%X'0F000000',
+-    0,    100,   7, 300,   1,   0,   0,   0,   0, '2d4'  , 15),
++    0,    100,   7, 300,   1,   0,   0,   0,   0, '2d4'  , 25),
+ ('& Large iron chest'                              ,   2, '&',%X'1F000000',
+-    0,    150,  10,1000,   1,   0,   0,   0,   0, '2d6'  , 20),
++    0,    150,  10,1000,   1,   0,   0,   0,   0, '2d6'  , 35),
+ ('& Small steel chest'                             ,   2, '&',%X'0F000000',
+-    0,    200,  13, 500,   1,   0,   0,   0,   0, '2d4'  , 25),
++    0,    200,  13, 500,   1,   0,   0,   0,   0, '2d4'  , 45),
+ ('& Large steel chest'                             ,   2, '&',%X'23000000',
+-    0,    250,  16,1000,   1,   0,   0,   0,   0, '2d6'  , 30),
++    0,    250,  16,1000,   1,   0,   0,   0,   0, '2d6'  , 50),
+ ('& Rat Skeleton'                                  ,   1, 's',%X'00000000',
+     0,      0,   1,  10,   1,   0,   0,   0,   0, '1d1'  ,  1),
+ ('& Giant Centipede Skeleton'                      ,   1, 's',%X'00000000',
+@@ -2127,9 +2151,9 @@
+    4,  30, 1, 'R', '3d6'   , '1 2 1d1'                        ,    1),
+ ('Kobold'                   ,%X'07020002',%X'00000000',%X'2032',  100,    5,
+   20,  16, 1, 'k', '3d7'   , '1 1 1d6'                        ,    1),
+-('IBM Sales rep'            ,%X'00200022',%X'00000000',%X'01B0',    1,    2,
+-   6,   1, 0, 'i', '4d4'   , '14 12 1d2'                      ,    1),
+-('Floating Eye'             ,%X'00000001',%X'00000000',%X'2102',  100,    1,
++('White Worm mass'          ,%X'00200022',%X'00000000',%X'01B0',    1,    2,
++   6,   1, 0, 'w', '4d4'   , '14 12 1d2'                      ,    1),
++('Floating Eye'             ,%X'00000001',%X'0001000C',%X'2102',  100,    1,
+    2,   6, 1, 'e', '3d6'   , '11 7 0d0'                       ,    1),
+ ('Shrieker Mushroom patch'  ,%X'00000001',%X'00000000',%X'10A0',    0,    1,
+    2,   1, 1, ',', '1d1'   , '20 10 0d0'                      ,    2),
+@@ -2171,7 +2195,7 @@
+   16,  40, 1, 'n', '7d8'   , '1 16 1d8'                       ,    3),
+ ('Spotted Mushroom patch'   ,%X'00000001',%X'00000000',%X'10A0',    0,    3,
+    2,   1, 1, ',', '1d1'   , '14 13 2d4'                      ,    3),
+-('Yellow Jelly'             ,%X'0B000001',%X'00000000',%X'01A0',  999,   12,
++('Yellow Jelly'             ,%X'0B000001',%X'0001000E',%X'01A0',  999,   12,
+    2,   1, 2, 'J', '10d8'  , '14 5 1d3'                       ,    3),
+ ('Scruffy looking Hobbit'   ,%X'05020002',%X'00000000',%X'2030',  100,    4,
+   16,   8, 1, 'p', '3d5'   , '1 1 1d4|12 5 0d0'               ,    3),
+@@ -2187,7 +2211,7 @@
+    7,   4, 0, 'w', '4d8'   , '15 12 1d3'                      ,    3),
+ ('Large Grey Snake'         ,%X'0000000A',%X'00000000',%X'00B0',  700,   10,
+    5,  40, 0, 'R', '6d8'   , '1 2 1d4|1 16 1d6'               ,    3),
+-('Radiation Eye'            ,%X'00000001',%X'00000000',%X'2102',  100,    6,
++('Radiation Eye'            ,%X'00000001',%X'0001000A',%X'2102',  100,    6,
+    2,   6, 1, 'e', '3d6'   , '2 7 1d6'                        ,    3),
+ ('Drooling Harpy'           ,%X'00000012',%X'00000000',%X'2036',  100,    7,
+   16,  22, 1, 'h', '2d8'   , '1 3 1d1|1 3 1d1|1 2 1d2|1 18 0d0',   3),
+@@ -2227,7 +2251,7 @@
+   12,  18, 1, 'f', '4d8'   , '1 2 1d6'                        ,    5),
+ ('Grey Icky-Thing'          ,%X'00000012',%X'00000000',%X'0022',  150,   10,
+   14,  12, 1, 'i', '4d8'   , '1 5 1d5'                        ,    5),
+-('Disenchanter Eye'         ,%X'00000009',%X'00000000',%X'2102',  100,   20,
++('Disenchanter Eye'         ,%X'00000009',%X'00010008',%X'2102',  100,   20,
+    4,  10, 0, 'e', '7d8'   , '21 7 0d0'                       ,    5),
+ ('Black Yeek'               ,%X'07020002',%X'00000000',%X'2030',  100,    8,
+   18,  16, 1, 'y', '2d8'   , '1 1 1d5'                        ,    5),
+@@ -2255,7 +2279,7 @@
+   18,  14, 1, 'i', '4d8'   , '7 5 2d3'                        ,    6),
+ ('Rattlesnake'              ,%X'00000012',%X'00000000',%X'00B0',    1,   20,
+    6,  24, 1, 'R', '6d7'   , '14 2 2d5'                       ,    6),
+-('Bloodshot Eye'            ,%X'00000001',%X'00000000',%X'2102',  100,   15,
++('Bloodshot Eye'            ,%X'00000001',%X'00010006',%X'2102',  100,   15,
+    2,   6, 1, 'e', '4d8'   , '10 7 2d6'                       ,    7),
+ ('Red Naga'                 ,%X'0710000A',%X'00000000',%X'20E6', 1200,   40,
+   20,  40, 1, 'n', '11d8'  , '1 16 1d10|2 2 1d4'              ,    7),
+@@ -2267,7 +2291,7 @@
+   14,  12, 1, 'i', '5d8'   , '9 5 2d5'                        ,    7),
+ ('Zombie Kobold'            ,%X'00020002',%X'00000000',%X'002E',  300,   14,
+   20,  14, 1, 'z', '6d8'   , '1 1 1d2|1 1 1d2'                ,    7),
+-('Lost Soul'                ,%X'0015001A',%X'0000002F',%X'100C',  100,   18,
++('Lost Soul'                ,%X'0015001A',%X'0001002F',%X'100C',  100,   18,
+    4,  10, 1, 'G', '2d8'   , '1 1 2d2|18 5 0d0'               ,    7),
+ ('Greedy little Gnome'      ,%X'0B020002',%X'00000000',%X'2030',  100,   13,
+   18,  14, 1, 'p', '3d8'   , '1 1 1d7|13 5 0d0'               ,    7),
+@@ -2287,7 +2311,7 @@
+   20,  24, 1, 'p', '8d8'   , '1 1 2d4|12 5 0d0'               ,    8),
+ ('Yeti'                     ,%X'00020002',%X'00000000',%X'2024',  100,   30,
+   20,  24, 1, 'Y', '11d8'  , '1 3 1d3|1 3 1d3|1 2 1d4'        ,    9),
+-('Bloodshot Icky-Thing'     ,%X'0000000A',%X'00000000',%X'2022',  800,   24,
++('Bloodshot Icky-Thing'     ,%X'0000000A',%X'0001000A',%X'2022',  800,   24,
+   14,  18, 1, 'i', '7d8'   , '1 5 1d4|9 8 2d4'                ,    9),
+ ('Giant Grey Rat'           ,%X'0020000A',%X'00000000',%X'2070',  200,    2,
+   10,  12, 1, 'r', '2d3'   , '14 2 1d4'                       ,    9),
+@@ -2309,7 +2333,7 @@
+   12,  40, 0, 't', '15d8'  , '14 2 2d6'                       ,   10),
+ ('Hairy Mold'               ,%X'0B000001',%X'00000000',%X'10A0',  700,   32,
+    2,  15, 1, 'm', '15d8'  , '14 1 1d3'                       ,   10),
+-('Disenchanter Mold'        ,%X'0B000001',%X'00000000',%X'10A0',  100,   40,
++('Disenchanter Mold'        ,%X'0B000001',%X'0001000A',%X'10A0',  100,   40,
+    2,  20, 1, 'm', '16d8'  , '21 5 1d6'                       ,   10),
+ ('Giant Red Centipede'      ,%X'00000002',%X'00000000',%X'0082',  500,   24,
+   12,  26, 2, 'c', '3d8'   , '1 2 1d2|14 4 1d2'               ,   10),
+@@ -2331,7 +2355,7 @@
+   20,  38, 1, 'H', '12d8'  , '1 1 1d10'                       ,   11),
+ ('Black Mamba'              ,%X'00000012',%X'00000000',%X'00B0',    1,   40,
+   20,  32, 2, 'R', '10d8'  , '14 2 4d4'                       ,   12),
+-('Grape Jelly'              ,%X'0B000001',%X'00000000',%X'01A0',  999,   60,
++('Grape Jelly'              ,%X'0B000001',%X'0001000A',%X'01A0',  999,   60,
+    2,   1, 1, 'J', '52d8'  , '19 5 5d8'                       ,   12),
+ ('Master Yeek'              ,%X'07020002',%X'00008018',%X'2030',  100,   28,
+   18,  24, 1, 'y', '5d8'   , '1 1 1d8'                        ,   12),
+@@ -2345,7 +2369,7 @@
+   20,  30, 1, 's', '12d8'  , '1 1 1d8'                        ,   12),
+ ('Human Zombie'             ,%X'00020002',%X'00000000',%X'102E',  200,   34,
+   20,  24, 1, 'z', '11d8'  , '1 1 1d4|1 1 1d4'                ,   12),
+-('Moaning Spirit'           ,%X'0F15000A',%X'0000002E',%X'100C',  300,   44,
++('Moaning Spirit'           ,%X'0F15000A',%X'0001002E',%X'100C',  300,   44,
+    6,  20, 1, 'G', '4d8'   , '4 10 0d0|15 5 1d8'              ,   12),
+ ('Swordsman'                ,%X'13020002',%X'00000000',%X'2030',  999,   40,
+   20,  34, 1, 'p', '11d8'  , '1 1 3d5'                        ,   12),
+@@ -2368,7 +2392,7 @@
+ ('Giant Flea'               ,%X'00200022',%X'00000000',%X'0062',  100,    1,
+    8,  25, 2, 'F', '2d2'   , '1 2 1d2'                        ,   14),
+ ('Giant White Dragon Fly'   ,%X'00000012',%X'0040000A',%X'0060',  500,   54,
+-  20,  20, 1, 'F', '4d8'   , '7 2 1d6'                        ,   14),
++  20,  20, 1, 'F', '5d8'   , '7 2 1d6'                        ,   14),
+ ('Hill Giant'               ,%X'07020002',%X'00000000',%X'2034',  500,   52,
+   20,  36, 1, 'P', '16d8'  , '1 1 3d6'                        ,   14),
+ ('Skeleton Hobgoblin'       ,%X'00020002',%X'00000000',%X'100C',  300,   46,
+@@ -2397,7 +2421,7 @@
+    7,  12, 2, 'b', '3d8'   , '1 2 1d6'                        ,   15),
+ ('Giant Tan Bat'            ,%X'00000012',%X'00000000',%X'2160',  400,   18,
+   12,  18, 2, 'b', '3d8'   , '4 2 1d2|1 3 1d1|1 3 1d1'        ,   15),
+-('Violet Mold'              ,%X'0B000001',%X'00000000',%X'10A0',  700,   50,
++('Violet Mold'              ,%X'0B000001',%X'00010008',%X'10A0',  700,   50,
+    2,  15, 1, 'm', '17d8'  , '11 1 1d2'                       ,   15),
+ ('Umber Hulk'               ,%X'00020002',%X'00000000',%X'2126',  100,   75,
+   20,  20, 1, 'U', '20d8'  , '3 7 0d0|1 1 1d6|1 1 1d6|1 2 2d6',   16),
+@@ -2406,7 +2430,7 @@
+ ('Giant Black Rat'          ,%X'0020000A',%X'00000000',%X'2070',  200,    3,
+    8,  16, 1, 'r', '3d4'   , '14 2 1d5'                       ,   16),
+ ('Giant Green Dragon Fly'   ,%X'00000012',%X'0010000A',%X'0070',  500,   58,
+-  20,  20, 1, 'F', '4d8'   , '14 2 1d6'                       ,   16),
++  20,  20, 1, 'F', '5d8'   , '14 2 1d6'                       ,   16),
+ ('Fire Giant'               ,%X'07020002',%X'00000000',%X'2014',  500,   62,
+   20,  40, 1, 'P', '20d8'  , '5 1 3d7'                        ,   16),
+ ('Green Dragon Bat'         ,%X'00000012',%X'00100004',%X'2150',  500,   44,
+@@ -2444,7 +2468,7 @@
+ ('Giant Red Bat'            ,%X'0000000A',%X'00000000',%X'2060',  200,   40,
+   12,  24, 2, 'b', '6d8'   , '1 2 1d7|1 3 1d3|1 3 1d3'        ,   20),
+ ('Giant Black Dragon Fly'   ,%X'00000012',%X'00200009',%X'0072',  500,   58,
+-  20,  22, 1, 'F', '4d8'   , '10 2 1d6'                       ,   20),
++  20,  22, 1, 'F', '5d8'   , '10 2 1d6'                       ,   20),
+ ('Cloud Giant'              ,%X'07020002',%X'00000000',%X'2134',  500,  125,
+   20,  44, 1, 'P', '26d8'  , '8 1 3d8'                        ,   20),
+ ('Black Dragon Bat'         ,%X'00000012',%X'00200004',%X'2150',  500,   50,
+@@ -2465,7 +2489,7 @@
+   12,  38, 1, 'S', '13d8'  , '1 2 1d8|14 4 2d5'               ,   22),
+ ('Green Ooze'               ,%X'00200001',%X'00000000',%X'00B2',    1,    6,
+   15,   5, 0, 'O', '4d8'   , '6 5 2d3'                        ,   22),
+-('Black Ooze'               ,%X'003A0012',%X'00000000',%X'0192',    1,    7,
++('Black Ooze'               ,%X'003A0012',%X'0001000A',%X'0192',    1,    7,
+   10,   6,-1, 'O', '7d8'   , '9 5 2d6'                        ,   23),
+ ('Warrior'                  ,%X'13120002',%X'00000000',%X'2030',  400,   60,
+   20,  40, 1, 'p', '16d8'  , '1 1 3d5'                        ,   23),
+@@ -2477,13 +2501,13 @@
+   15,  38, 1, 'a', '6d8'   , '6 2 4d4'                        ,   23),
+ ('Crimson Mold'             ,%X'0B000001',%X'00000000',%X'10A0',  500,   65,
+    2,  18, 1, 'm', '18d8'  , '1 1 1d3|4 5 0d0'                ,   23),
+-('Forest Wight'             ,%X'0F00000A',%X'0000100F',%X'112E',  300,  140,
++('Forest Wight'             ,%X'0F00000A',%X'0001100F',%X'112E',  300,  140,
+   20,  30, 1, 'W', '12d8'  , '1 1 1d6|1 1 1d6|19 5 12d8'      ,   24),
+ ('Berzerker'                ,%X'07020002',%X'00000000',%X'2030',  100,   65,
+   20,  20, 1, 'p', '15d8'  , '1 1 1d8|1 1 1d8'                ,   24),
+ ('Mummified Human'          ,%X'0B020002',%X'00000000',%X'102C',  600,   70,
+   20,  34, 1, 'M', '17d8'  , '1 1 2d4|1 1 2d4'                ,   24),
+-('Banshee'                  ,%X'0F15001A',%X'0000002F',%X'100C',  100,   60,
++('Banshee'                  ,%X'0F15001A',%X'0001002F',%X'100C',  100,   60,
+   20,  24, 2, 'G', '6d8'   , '4 10 0d0|19 5 14d8'             ,   24),
+ ('Giant Troll'              ,%X'0F020002',%X'00000000',%X'2026',  500,   85,
+   20,  40, 1, 'T', '19d8'  , '1 1 1d6|1 1 1d6|1 2 3d4'        ,   25),
+@@ -2494,14 +2518,14 @@
+ ('Wooden Mold'              ,%X'00000001',%X'00000000',%X'10A0',  999,  100,
+    2,  50, 1, 'm', '26d8'  , '14 8 2d6'                       ,   25),
+ ('Giant Blue Dragon Fly'    ,%X'00000012',%X'00080009',%X'0030',  500,   75,
+-  20,  24, 1, 'F', '5d8'   , '1 2 1d6'                        ,   25),
++  20,  24, 1, 'F', '6d8'   , '1 2 1d6'                        ,   25),
+ ('Giant Grey Ant Lion'      ,%X'0008000A',%X'00000000',%X'0032',  400,   90,
+   10,  40, 1, 'A', '20d8'  , '1 2 2d12'                       ,   26),
+ ('Disenchanter Bat'         ,%X'00000012',%X'00000000',%X'2060',    1,   75,
+   14,  24, 3, 'b', '4d8'   , '21 1 0d0'                       ,   26),
+ ('Giant Fire Tick'          ,%X'0000000A',%X'00000000',%X'2012',  200,   90,
+   14,  54, 1, 't', '16d8'  , '5 9 3d7'                        ,   26),
+-('White Wraith'             ,%X'0F02000A',%X'00000000',%X'112E',  100,  165,
++('White Wraith'             ,%X'0F02000A',%X'0001000A',%X'112E',  100,  165,
+   20,  40, 1, 'W', '15d8'  , '1 1 1d6|1 1 1d6|19 5 15d8'      ,   26),
+ ('Giant Black Scorpion'     ,%X'00000002',%X'00000000',%X'0002',  200,   85,
+   12,  50, 1, 'S', '13d8'  , '1 2 1d10|14 4 2d5'              ,   26),
+@@ -2509,10 +2533,10 @@
+   10,  14, 1, 'O', '4d8'   , '3 5 1d8'                        ,   26),
+ ('Giant Fire Beetle'        ,%X'00000012',%X'00000000',%X'2012',  300,   95,
+   14,  45, 1, 'B', '13d8'  , '1 2 3d4|5 9 4d5'                ,   27),
+-('Vampire'                  ,%X'17000002',%X'00001209',%X'112E',  100,  175,
++('Vampire'                  ,%X'17000002',%X'00011209',%X'112E',  100,  175,
+   20,  45, 1, 'V', '20d8'  , '1 1 1d6|1 1 1d6|19 5 18d8'      ,   27),
+ ('Giant Red Dragon Fly'     ,%X'00000012',%X'00800008',%X'2050',  500,   75,
+-  20,  24, 1, 'F', '6d8'   , '4 2 1d6'                        ,   27),
++  20,  24, 1, 'F', '7d8'   , '4 2 1d6'                        ,   27),
+ ('Shimmering Mold'          ,%X'0B000081',%X'00000000',%X'10A0',  100,  180,
+    2,  24, 1, 'm', '34d8'  , '8 5 5d4'                        ,   27),
+ ('Black Knight'             ,%X'17020002',%X'0000010F',%X'2030',  100,  140,
+@@ -2524,31 +2548,28 @@
+ ('Giant Purple Worm'        ,%X'0000000A',%X'00000000',%X'2030',  300,  400,
+   14,  65, 1, 'w', '70d8'  , '1 1 1d8|6 2 2d8|14 4 1d8'       ,   29),
+ ('Young Blue Dragon'        ,%X'1F00000A',%X'0008100B',%X'2005',  700,  300,
+-  20,  50, 1, 'd', '25d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   29),
++  20,  50, 1, 'd', '35d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   29),
+ ('Young White Dragon'       ,%X'1F00000A',%X'0040100B',%X'2005',  700,  275,
+-  20,  50, 1, 'd', '23d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   29),
++  20,  50, 1, 'd', '33d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   29),
+ ('Young Green Dragon'       ,%X'1F00000A',%X'0010100B',%X'2005',  700,  290,
+-  20,  50, 1, 'd', '24d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   29),
++  20,  50, 1, 'd', '34d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   29),
+ ('Giant Fire Bat'           ,%X'00000012',%X'00000000',%X'2050',  100,   85,
+   14,  30, 2, 'b', '5d8'   , '5 2 3d6|1 3 1d4|1 3 1d4'        ,   29),
+ ('Giant Glowing Rat'        ,%X'0020000A',%X'00000000',%X'2070',  200,    4,
+    8,  24, 1, 'r', '3d3'   , '8 2 2d6'                        ,   29),
+-	{ Now things are going to get tough...			}
+-	{ Some of the creatures have Max hit points, denoted in	}
+-	{ their CDEFENSE flags as the '4000' bit set		}
+ ('Skeleton Troll'           ,%X'00020002',%X'00000000',%X'500C',  400,  225,
+   20,  55, 1, 's', '16d8'  , '1 1 1d6|1 1 1d6|1 2 3d4'        ,   30),
+ ('Giant Lightning Bat'      ,%X'0000000A',%X'00000000',%X'2042',  100,   80,
+   15,  34, 2, 'b', '8d8'   , '8 2 3d8|1 3 1d5|1 3 1d5'        ,   30),
+ ('Giant Static Ant'         ,%X'0000000A',%X'00000000',%X'0002',  600,   80,
+   10,  40, 1, 'a', '8d8'   , '8 2 5d5'                        ,   30),
+-('Grave Wight'              ,%X'0F02000A',%X'0000190A',%X'512E',  300,  325,
++('Grave Wight'              ,%X'0F02000A',%X'0001190A',%X'512E',  300,  325,
+   20,  35, 1, 'W', '13d8'  , '1 1 1d7|1 1 1d7|19 5 20d8'      ,   30),
+ ('Slicer Beetle'            ,%X'0000000A',%X'00000000',%X'0012',  300,  200,
+   14,  55, 1, 'B', '25d8'  , '1 2 5d8'                        ,   30),
+ ('Giant White Ant Lion'     ,%X'0008000A',%X'00000000',%X'0022',  400,  175,
+   12,  45, 1, 'A', '22d8'  , '7 2 3d10'                       ,   30),
+-('Ghost'                    ,%X'1715000A',%X'0000002F',%X'500C',  100,  350,
++('Ghost'                    ,%X'1715000A',%X'0001002F',%X'500C',  100,  350,
+   20,  30, 2, 'G', '14d8'  , '4 7 0d0|19 5 22d8|17 3 1d10'    ,   31),
+ ('Giant Black Ant Lion'     ,%X'0008000A',%X'00000000',%X'0032',  400,  170,
+   14,  45, 1, 'A', '25d8'  , '1 2 2d12|6 9 3d6'               ,   31),
+@@ -2566,7 +2587,7 @@
+   16,  40, 1, 'a', '12d8'   , '1 2 4d8'                        ,   32),
+ ('Ninja'                    ,%X'0F020002',%X'00000000',%X'6030',  100,  300,
+   20,  65, 1, 'p', '12d8'  , '14 1 3d4|2 1 3d4'               ,   32),
+-('Barrow Wight'             ,%X'0F02000A',%X'00001308',%X'512E',  100,  375,
++('Barrow Wight'             ,%X'0F02000A',%X'00011308',%X'512E',  100,  375,
+   20,  40, 1, 'W', '14d8'  , '1 1 1d8|1 1 1d8|19 5 26d8'      ,   33),
+ ('Skeleton 2-Headed Troll'  ,%X'00020002',%X'00000000',%X'500C',  200,  325,
+   20,  48, 1, 's', '20d8'  , '1 1 1d9|1 1 1d9|1 2 1d5|1 2 1d5',   33),
+@@ -2574,9 +2595,9 @@
+   12,  36, 1, 'E', '25d8'  , '1 1 1d10|1 1 1d10'              ,   33),
+ ('Fire Elemental'           ,%X'000A0012',%X'00000000',%X'2010',  700,  350,
+   16,  40, 0, 'E', '27d8'  , '5 1 4d6'                        ,   33),
+-('Lich'                     ,%X'1F020002',%X'00009F75',%X'500C',  600,  750,
+-  20,  50, 1, 'L', '27d8'  , '4 7 1d6|15 5 2d8|19 5 30d8'     ,   34),
+-('Master Vampire'           ,%X'17000002',%X'00001307',%X'512E',  100,  700,
++('Lich'                     ,%X'1F020002',%X'00019F75',%X'500C',  600,  750,
++  20,  50, 1, 'L', '27d8'  , '15 5 2d8|19 5 30d8|24 5 0d0'    ,   34),
++('Master Vampire'           ,%X'17000002',%X'00011307',%X'512E',  100,  700,
+   20,  55, 1, 'V', '25d8'  , '1 1 1d6|1 1 1d6|19 5 32d8'      ,   34),
+ ('Spirit Troll'             ,%X'00040002',%X'00000000',%X'402E',  100,  425,
+   20,  56, 1, 'T', '16d8'  , '1 3 1d5|1 3 1d5|1 2 1d6'        ,   34),
+@@ -2585,69 +2606,67 @@
+ ('Earth Elemental'          ,%X'001A0002',%X'00000000',%X'0200',  900,  375,
+   10,  60, 0, 'E', '31d8'  , '1 1 4d6|1 1 4d6'                ,   34),
+ ('Young Black Dragon'       ,%X'1F00000A',%X'0020100B',%X'6005',  500,  600,
+-  20,  55, 1, 'd', '24d8'  , '1 3 1d5|1 3 1d5|1 2 1d6'        ,   35),
++  20,  55, 1, 'd', '34d8'  , '1 3 1d5|1 3 1d5|1 2 1d6'        ,   35),
+ ('Young Red Dragon'         ,%X'1F00000A',%X'0080100A',%X'6015',  500,  650,
+-  20,  60, 1, 'd', '25d8'  , '1 3 1d8|1 3 1d8|1 2 2d8'        ,   35),
+-('Necromancer'              ,%X'13020002',%X'00005763',%X'6030',  100,  600,
+-  20,  40, 1, 'p', '15d8'  , '1 1 2d6'                        ,   35),
++  20,  60, 1, 'd', '38d8'  , '1 3 1d8|1 3 1d8|1 2 2d8'        ,   35),
++('Necromancer'              ,%X'13020002',%X'00005762',%X'6030',  100,  600,
++  20,  40, 1, 'p', '18d8'  , '1 1 2d6'                        ,   35),
+ ('Mummified Troll'          ,%X'0F020002',%X'00000000',%X'502C',  500,  400,
+   20,  38, 1, 'M', '18d8'  , '1 1 2d6|1 1 2d6'                ,   35),
+ ('Giant Red Ant Lion'       ,%X'00080009',%X'00000000',%X'0032',  400,  350,
+   14,  48, 1, 'A', '25d8'  , '5 2 3d12'                       ,   35),
+ ('Mature White Dragon'      ,%X'2F00000A',%X'0040100A',%X'4005',  700, 1000,
+-  20,  65, 1, 'd', '30d8'  , '1 3 1d8|1 3 1d8|1 2 2d8'        ,   35),
++  20,  65, 1, 'd', '50d8'  , '1 3 1d8|1 3 1d8|1 2 2d8'        ,   35),
+ ('Xorn'                     ,%X'00160002',%X'00000000',%X'4200',  100,  650,
+-  20,  80, 1, 'X', '19d8'  , '1 1 1d6|1 1 1d6|1 1 1d6'        ,   36),
++  20,  80, 1, 'X', '22d8'  , '1 1 1d6|1 1 1d6|1 1 1d6'        ,   36),
+ ('Giant Mottled Ant Lion'   ,%X'0008000A',%X'00000000',%X'0032',  400,  350,
+   14,  50, 2, 'A', '26d8 ' , '1 2 2d10'                       ,   36),
+-('Grey Wraith'              ,%X'0F02000A',%X'00001308',%X'512E',  100,  700,
+-  20,  50, 1, 'W', '15d8'  , '1 1 1d10|1 1 1d10|19 5 34d8'    ,   36),
++('Grey Wraith'              ,%X'0F02000A',%X'00011308',%X'512E',  100,  700,
++  20,  50, 1, 'W', '25d8'  , '1 1 1d10|1 1 1d10|19 5 34d8'    ,   36),
+ ('Young Multi-Hued Dragon'  ,%X'7F00000A',%X'00F81005',%X'6005',  500, 1250,
+-  20,  55, 1, 'd', '32d8'  , '1 3 1d9|1 3 1d9|1 2 2d10'       ,   36),
++  20,  55, 1, 'd', '42d8'  , '1 3 1d9|1 3 1d9|1 2 2d10'       ,   36),
+ ('Mature Blue Dragon'       ,%X'2F00000A',%X'00081009',%X'6005',  400, 1200,
+-  20,  75, 1, 'd', '31d8'  , '1 3 1d8|1 3 1d8|1 2 2d10'       ,   36),
++  20,  75, 1, 'd', '51d8'  , '1 3 1d8|1 3 1d8|1 2 2d10'       ,   36),
+ ('Mature Green Dragon'      ,%X'1F00000A',%X'0010100A',%X'6005',  700, 1100,
+-  20,  70, 1, 'd', '30d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   36),
++  20,  70, 1, 'd', '50d8'  , '1 3 1d4|1 3 1d4|1 2 1d6'        ,   36),
+ ('Giant Iridescent Beetle'  ,%X'0000000A',%X'00000000',%X'0012',  300,  850,
+   16,  60, 1, 'B', '34d8'  , '1 2 4d6|1 1 1d12|11 7 0d0'      ,   37),
+-('King Vampire'             ,%X'17000002',%X'00001307',%X'512E',  100, 1000,
+-  20,  65, 1, 'V', '30d8'  , '1 1 1d6|1 1 1d6|19 5 38d8'      ,   37),
+-('King Lich'                ,%X'1F020002',%X'00009F73',%X'500C',  500, 1400,
+-  20,  65, 1, 'L', '45d8'  , '4 7 1d8|15 5 2d10|19 5 36d8'    ,   37),
++('King Vampire'             ,%X'17000002',%X'00011307',%X'512E',  100, 1000,
++  20,  65, 1, 'V', '40d8'  , '1 1 1d6|1 1 1d6|19 5 38d8'      ,   37),
++('King Lich'                ,%X'1F020002',%X'00019F73',%X'500C',  500, 1400,
++  20,  65, 1, 'L', '55d8'  , '15 5 2d10|19 5 36d8|24 5 0d0'   ,   37),
+ ('Mature Red Dragon'        ,%X'2F00000A',%X'00801808',%X'6015',  300, 1400,
+-  20,  80, 1, 'd', '42d8'  , '1 3 1d10|1 3 1d10|1 2 2d12'     ,   37),
++  20,  80, 1, 'd', '62d8'  , '1 3 1d10|1 3 1d10|1 2 2d12'     ,   37),
+ ('Mature Black Dragon'      ,%X'2F00000A',%X'00201009',%X'6005',  700, 1350,
+-  20,  55, 1, 'd', '40d8'  , '1 3 1d8|1 3 1d8|1 2 2d10'       ,   37),
++  20,  55, 1, 'd', '60d8'  , '1 3 1d8|1 3 1d8|1 2 2d10'       ,   37),
+ ('Mature Multi-Hued Dragon' ,%X'7F00000A',%X'00F81A05',%X'6005',  500, 1650,
+-  20,  65, 1, 'd', '45d8'  , '1 3 1d10|1 3 1d10|1 2 2d12'     ,   38),
++  20,  65, 1, 'd', '75d8'  , '1 3 1d10|1 3 1d10|1 2 2d12'     ,   38),
+ ('Ancient White Dragon'     ,%X'4F000002',%X'00401A08',%X'4005',  800, 1500,
+-  20,  80, 2, 'd', '50d8'  , '1 3 1d8|1 3 1d8|1 2 2d8'        ,   38),
+-('Emperor Wight'            ,%X'1B02000A',%X'00001306',%X'512E',  100, 1600,
+-  20,  40, 2, 'W', '35d8'  , '1 1 1d12|1 1 1d12|19 5 42d8'    ,   38),
+-('Black Wraith'             ,%X'1F02000A',%X'00001307',%X'512E',  100, 1700,
+-  20,  55, 1, 'W', '37d8'  , '1 1 1d12|1 1 1d12|19 5 44d8'    ,   38),
+-('Nether Wraith'            ,%X'1F07000A',%X'00005316',%X'512E',  100, 2100,
+-  20,  55, 1, 'W', '38d8'  , '1 1 1d12|1 1 1d12|19 5 52d8'    ,   39),
++  20,  80, 2, 'd', '90d8'  , '1 3 1d8|1 3 1d8|1 2 2d8'        ,   38),
++('Emperor Wight'            ,%X'1B02000A',%X'00011306',%X'512E',  100, 1600,
++  20,  40, 2, 'W', '50d8'  , '1 1 1d12|1 1 1d12|19 5 42d8'    ,   38),
++('Black Wraith'             ,%X'1F02000A',%X'00011307',%X'512E',  100, 1700,
++  20,  55, 1, 'W', '55d8'  , '1 1 1d12|1 1 1d12|19 5 44d8'    ,   38),
++('Nether Wraith'            ,%X'1F07000A',%X'00015316',%X'512E',  100, 2100,
++  20,  55, 1, 'W', '60d8'  , '1 1 1d12|1 1 1d12|19 5 52d8'    ,   39),
+ ('Sorcerer'                 ,%X'13020002',%X'0000FF73',%X'6030',  100, 2150,
+-  20,  50, 2, 'p', '20d8'  , '1 1 2d8'                        ,   39),
++  20,  50, 2, 'p', '30d8'  , '1 1 2d8'                        ,   39),
+ ('Ancient Blue Dragon'      ,%X'4F000002',%X'00081A08',%X'6005',  800, 2500,
+-  20,  90, 2, 'd', '52d8'  , '1 3 1d9|1 3 1d9|1 2 2d12'       ,   39),
++  20,  90, 2, 'd', '92d8'  , '1 3 1d9|1 3 1d9|1 2 2d12'       ,   39),
+ ('Ancient Green Dragon'     ,%X'4F000002',%X'00101A09',%X'6005',  700, 2400,
+-  20,  85, 2, 'd', '54d8'  , '1 3 1d8|1 3 1d8|1 2 2d10'       ,   39),
++  20,  85, 2, 'd', '94d8'  , '1 3 1d8|1 3 1d8|1 2 2d10'       ,   39),
+ ('Ancient Black Dragon'     ,%X'4F000002',%X'00201A07',%X'6005',  700, 2500,
+-  20,  90, 2, 'd', '56d8'  , '1 3 1d9|1 3 1d9|1 2 2d10'       ,   39),
++  20,  90, 2, 'd', '98d8'  , '1 3 1d9|1 3 1d9|1 2 2d10'       ,   39),
+ ('Disenchanter Worms'       ,%X'00200022',%X'00000000',%X'01B0',  100,   30,
+    5,   5, 0, 'w', '12d8'  , '21 12 1d4'                      ,   40),
+ ('Ancient Red Dragon'       ,%X'7F000002',%X'00801E06',%X'6015',  500, 2750,
+-  20, 100, 2, 'd', '60d8'  , '1 3 1d10|1 3 1d10|1 2 2d14'     ,   40),
+-('Emperor Lich'             ,%X'2F020002',%X'00009F72',%X'500C',  500,10000,
+-  20,  75, 2, 'L', '180d8' , '4 7 1d10|15 5 2d12|19 5 46d8'   ,   40),
++  20, 100, 2, 'd', '110d8' , '1 3 1d10|1 3 1d10|1 2 2d14'     ,   40),
++('Emperor Lich'             ,%X'2F020002',%X'00019F72',%X'500C',  500,10000,
++  20,  75, 2, 'L', '200d8' , '15 5 2d12|19 5 46d8|24 5 0d0'   ,   40),
+ ('Ancient Multi-Hued Dragon',%X'7F000002',%X'00F89E05',%X'6005',  500,12000,
+-  20, 100, 2, 'd', '200d8' , '1 3 1d12|1 3 1d12|1 2 3d12'     ,   40),
+-	{ Winning creatures should follow here.				}
+-	{ Winning creatures are denoted by the 32 bit in CMOVE		}
+-('Balrog'		    ,%X'800B0002',%X'0080FF54',%X'5004',    0,50000,
+-  20, 125, 2, 'D', '300d8' , '5 1 4d18|1 17 3d18',               100)
++  20, 100, 2, 'd', '260d8' , '1 3 1d12|1 3 1d12|1 2 3d12'     ,   40),
++('Balrog'                   ,%X'800B0002',%X'0081FF54',%X'5004',    0,50000,
++  20, 125, 2, 'D', '350d8' , '5 1 4d25|1 17 3d25|24 5 0d0'    ,  100)
+ 				);
+ 
+ 	blank_monster	:= (0,0,0,0,0,0,0,0,0,false,false);
+--- a/include/wizard.inc
++++ b/include/wizard.inc
+@@ -4,7 +4,7 @@
+ 	tmp_str			: vtype;
+       begin
+ 	clear(1,1);
+-	writev(tmp_str,'               Moria Version M',cur_version:3:2);
++	writev(tmp_str,'               Moria Version ',cur_version:3:2);
+ put_buffer(tmp_str,1,1);
+ put_buffer('Version 0.1  : 03/25/83',2,1);
+ put_buffer('Version 1.0  : 05/01/84',3,1);
+@@ -19,12 +19,11 @@
+ put_buffer('     V2.0  Town Level & Misc      - RAK',13,1);
+ put_buffer('     V3.0  Internal Help & Misc   - RAK',14,1);
+ put_buffer('     V4.0  Source Release Version - RAK',15,1);
+-put_buffer('     M4.4  DEC Internal fixes     - RHM',16,1);
+-put_buffer('Robert Alan Koeneke               Jimmey Wayne Todd Jr.',18,1);
+-put_buffer('Student/University of Oklahoma    Student/University of Oklahoma',19,1);
+-put_buffer('119 Crystal Bend                  1912 Tiffany Dr.',20,1);
+-put_buffer('Norman, OK 73069                  Norman, OK  73071',21,1);
+-put_buffer('(405)-321-2925                    (405) 360-6792',22,1);
++put_buffer('Robert Alan Koeneke               Jimmey Wayne Todd Jr.',17,1);
++put_buffer('Student/University of Oklahoma    Student/University of Oklahoma',18,1);
++put_buffer('119 Crystal Bend                  1912 Tiffany Dr.',19,1);
++put_buffer('Norman, OK 73069                  Norman, OK  73071',20,1);
++put_buffer('(405)-321-2925                    (405) 360-6792',21,1);
+ 	pause(24);
+ 	draw_cave;
+       end;
