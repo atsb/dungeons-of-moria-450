@@ -1,5 +1,9 @@
 # Moria 4.50 vs DEC M4.43
 
+This diff is generated (I am lazy to write out all of this in markdown, gimme a break :) ) Moria 4.50 is quite a bit different to DEC's fork (4.43).  It carries on the older lineage while DEC modified and modernized the code on their end.
+
+Below are the changes.  There is also a diff file in this repo as well as a VMS binary on the release page.
+
 This `moria.exe` is **Moria 4.50** (`cur_version = 4.50`). It was linked `1986-01-12 20:57:07` with VAX/VMS Linker `04-00`.
 
 * `cur_version` compiles to VAX F-float `0x00004190` (`4.5`) in `intro` (`**    Moria 4.50   **`), `game_version` (`Moria Version 4.50`), `save_char` (`Character saved. [Moria Version 4.50]`), and `get_char` (`CMPF R9, #4.5` and `CMPF R9, #4.0`).
